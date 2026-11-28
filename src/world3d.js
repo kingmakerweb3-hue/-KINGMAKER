@@ -11,7 +11,7 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
   const passengerVessels=[];
   const windTurbineRotors=[];
   const solarTrackers=[];
-  let lastState=null,animationId=0,autoRotate=true,resizeObserver,clock,selectedBuilding=null,roadMode=false,roadStart=null,selectedDistrict=null,districtMode=false,exploreMode=false,selectedCitizenId=null,selectedCitizenTerritoryId=null,groundViewMode=false,groundViewCitizenId=null,groundViewTerritoryId=null,groundViewControlsState=null,groundResourceNodeId=null,raycaster,groundPlane,previewMarker,placementPointer=null,territorySignature="",shippingSignature="",passengerSignature="",navigationSignature="",remoteResidentSignature="",worldFitted=false,waypointGroup,lastAnimationTime=0;
+  let lastState=null,animationId=0,autoRotate=true,resizeObserver,clock,selectedBuilding=null,roadMode=false,roadStart=null,selectedDistrict=null,districtMode=false,exploreMode=false,selectedCitizenId=null,selectedCitizenTerritoryId=null,groundViewMode=false,groundViewCitizenId=null,groundViewTerritoryId=null,groundViewControlsState=null,groundResourceNodeId=null,groundBuildingSelection=null,raycaster,groundPlane,previewMarker,placementPointer=null,territorySignature="",shippingSignature="",passengerSignature="",navigationSignature="",remoteResidentSignature="",worldFitted=false,waypointGroup,lastAnimationTime=0;
   const residentPathHistory=new Map();
   const COLORS={farm:0xc6a35d,mine:0x78838d,workshop:0x9c7652,factory:0x697b8e,transport:0x9b9b8b,market:0xc49b52,academy:0x8b80b8,power:0x75b9c9,housing:0xd6c5a3};
   const material=(color,roughness=.86)=>new THREE.MeshStandardMaterial({color,roughness});
@@ -114,7 +114,7 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
       const sign=new THREE.Mesh(new THREE.BoxGeometry(.62,.18,.055),material(0xe1bd72));
       sign.position.set(0,height*.72,depth/2+.055);g.add(sign);
     }
-    g.userData.buildingType=type;g.userData.territoryId=territoryId;g.userData.worldPosition={x,z};
+    g.userData.buildingType=type;g.userData.territoryId=territoryId;g.userData.worldPosition={x,z};g.userData.facilityId=position?window.KingmakerEngine?.facilityIdForPlacement?.({type,x,z,territoryId}):null;
     buildingGroup.add(g);
   }
   function clearGroup(group){while(group.children.length){const obj=group.children.pop();obj.traverse?.(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();});}}
@@ -867,19 +867,40 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
     return true;
   }
   function showGroundBuildingInspector(building){
-    if(!building?.userData?.buildingType)return false;
+    const source=building?.userData?.buildingType?{type:building.userData.buildingType,territoryId:building.userData.territoryId||"home",position:building.userData.worldPosition||{x:building.position.x,z:building.position.z},facilityId:building.userData.facilityId||null}:building;
+    if(!source?.type||!lastState)return false;
     groundResourceNodeId=null;
+    const type=source.type,territoryId=source.territoryId||"home",position=source.position||{x:source.x,z:source.z};
+    const territory=(lastState.world?.territories||[]).find(item=>item.id===territoryId),facilityId=source.facilityId||null;
+    groundBuildingSelection={type,territoryId,position:{x:Number(position.x),z:Number(position.z)},facilityId};
     let panel=document.getElementById("world3d-ground-inspector");
     if(!panel){panel=document.createElement("aside");panel.id="world3d-ground-inspector";panel.className="world3d-ground-inspector";panel.setAttribute("aria-live","polite");host.appendChild(panel);}
-    const type=building.userData.buildingType,territoryId=building.userData.territoryId||"home",territory=(lastState?.world?.territories||[]).find(item=>item.id===territoryId),names={capital:"National capital",farm:"Farm",mine:"Mine",workshop:"Workshop",factory:"Factory",transport:"Transport hub",market:"Market",academy:"Academy",power:"Power station",housing:"Housing"};
     const esc=value=>String(value??"").replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
-    const position=building.userData.worldPosition||{x:building.position.x,z:building.position.z};
-    panel.innerHTML='<button type="button" class="ground-inspector-close" aria-label="Close building details">×</button><span class="eyebrow">WORLD OBJECT</span><h3>'+esc(names[type]||type)+'</h3><p>'+esc(territory?.name||"Home island")+' · '+Number(position.x).toFixed(1)+', '+Number(position.z).toFixed(1)+'</p><small>Structures are connected to the existing national and territorial economy.</small>';
-    panel.querySelector("button").addEventListener("click",()=>panel.remove());
+    const names={capital:"National capital",farm:"Farm",mine:"Mine",workshop:"Workshop",factory:"Factory",transport:"Transport hub",market:"Market",academy:"Academy",power:"Power station",housing:"Housing"};
+    const snapshot=window.KingmakerEngine?.employmentSnapshot?.(lastState),facility=(snapshot?.facilities||[]).find(item=>item.facilityId===facilityId);
+    const inTransit=new Set((lastState.world?.passengerRoutes||[]).flatMap(route=>route.inTransit?.citizenIds||[]));
+    const residents=[...(lastState.citizens||[]),...(lastState.world?.remoteCitizens||[])];
+    const available=residents.filter(citizen=>(citizen.territoryId||"home")===territoryId&&!citizen.employment&&!citizen.destination&&!inTransit.has(citizen.id));
+    const workers=(facility?.workers||[]).map(worker=>'<li><span><b>'+esc(worker.name)+'</b><small>'+esc(worker.role)+' · '+(worker.active?"active":"resting")+'</small></span><button type="button" data-action="unassign-worker" data-id="'+esc(worker.id)+'">Unassign</button></li>').join("");
+    let staffing="";
+    if(facility){
+      const options=available.map(citizen=>'<option value="'+esc(citizen.id)+'">'+esc(citizen.name)+' · '+esc(citizen.role)+'</option>').join("");
+      const assign=lastState.status==="playing"&&territory?.owner==="player"&&facility.assigned<facility.capacity&&available.length
+        ?'<div class="employment-controls"><label for="world3d-employment-resident">Available resident</label><select id="world3d-employment-resident" data-employment-resident>'+options+'</select><button type="button" data-action="assign-worker" data-facility-id="'+esc(facilityId)+'">Assign resident</button></div>'
+        :'<small>'+(facility.assigned>=facility.capacity?"All workforce slots are filled.":available.length?"Workplace management is unavailable.":"No unassigned residents are currently available on this island.")+'</small>';
+      staffing='<section class="employment-panel"><div class="employment-summary"><b>Workforce '+facility.assigned+'/'+facility.capacity+'</b><span>+'+facility.bonusPercent+'% specialist efficiency</span></div><ul class="employment-workers">'+(workers||'<li><small>No named residents assigned yet.</small></li>')+'</ul>'+assign+'<small>Named agents represent existing residents; assignments do not add population or duplicate the national wage/food ledger.</small></section>';
+    }else if(!facilityId){
+      staffing='<small>Place a facility from the construction palette to manage named workers here. Starting structures without a saved placement remain in the national workforce simulation.</small>';
+    }else{
+      staffing='<small>This facility is not currently available for player workforce management.</small>';
+    }
+    panel.innerHTML='<button type="button" class="ground-inspector-close" aria-label="Close building details">×</button><span class="eyebrow">WORLD OBJECT · WORKPLACE</span><h3>'+esc(names[type]||type)+'</h3><p>'+esc(territory?.name||"Home island")+' · '+Number(position.x).toFixed(1)+', '+Number(position.z).toFixed(1)+'</p><small>Facility operations connect to the national economy. Named workers commute to this site and improve its production efficiency.</small>'+staffing;
+    panel.querySelector(".ground-inspector-close")?.addEventListener("click",()=>{groundBuildingSelection=null;panel.remove();});
     return true;
   }
   function showGroundResourceInspector(node){
     if(!node?.id||!lastState)return false;
+    groundBuildingSelection=null;
     groundResourceNodeId=node.id;
     let panel=document.getElementById("world3d-ground-inspector");
     if(!panel){panel=document.createElement("aside");panel.id="world3d-ground-inspector";panel.className="world3d-ground-inspector";panel.setAttribute("aria-live","polite");host.appendChild(panel);}
@@ -924,6 +945,10 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
     const id=marker?.userData?.resourceNodeId;
     if(!id)return false;
     return inspectResourceById(id);
+  }
+  function inspectBuildingById(facilityId){
+    const building=(buildingGroup?.children||[]).find(item=>item.userData.facilityId===facilityId);
+    return building?showGroundBuildingInspector(building):false;
   }
   function inspectResourceById(id){
     const node=(lastState?.world?.resourceNodes||[]).find(item=>item.id===id);
@@ -1117,6 +1142,7 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
     const homeTerritory=(state.world?.territories||[]).find(territory=>territory.id==="home");if(homeTerritory)makeMilitaryInstallation(homeTerritory,buildingGroup);
     let index=0;const placedByType={};for(const [type,count] of Object.entries(state.buildings||{})){for(let i=0;i<Math.min(Number(count)||0,18);i++){const n=placedByType[type]||0;const saved=(state.world?.placedBuildings||[]).filter(p=>p.type===type)[n];makeBuilding(type,index++,total,saved,saved?.territoryId||"home");placedByType[type]=n+1;}}
     if(lastState&&state.nation.name){const title=document.getElementById("world3d-status");if(title)title.title=state.nation.name+" · population "+state.nation.population;}
+    if(groundBuildingSelection)showGroundBuildingInspector(groundBuildingSelection);
   }
   function handleVisibilityChange(){
     if(document.hidden){cancelAnimationFrame(animationId);animationId=0;return;}
@@ -1126,6 +1152,6 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
   document.addEventListener("visibilitychange",handleVisibilityChange);
   function dispose(){cancelAnimationFrame(animationId);animationId=0;window.removeEventListener("keydown",handleGroundViewKeydown);document.removeEventListener("visibilitychange",handleVisibilityChange);resizeObserver?.disconnect();renderer?.dispose();controls?.dispose();}
   window.addEventListener("pagehide",dispose,{once:true});
-  try{createScene();window.KingmakerWorld3D={update,resume,selectBuilding,setCitizenWaypointMode,cancelCitizenWaypointMode,commitCitizenWaypoint,enterGroundView,exitGroundView,moveGroundView,getGroundViewState,inspectCitizenById,inspectCitizenPath,inspectRemoteResidents,inspectRemoteResidentById,inspectRemoteResidentPath,inspectPassengerFerries,inspectResourceById};window.dispatchEvent(new Event("kingmaker:world3d-ready"));if(lastState)update(lastState);}
+  try{createScene();window.KingmakerWorld3D={update,resume,selectBuilding,setCitizenWaypointMode,cancelCitizenWaypointMode,commitCitizenWaypoint,enterGroundView,exitGroundView,moveGroundView,getGroundViewState,inspectCitizenById,inspectCitizenPath,inspectRemoteResidents,inspectRemoteResidentById,inspectRemoteResidentPath,inspectPassengerFerries,inspectResourceById,inspectBuildingById};window.dispatchEvent(new Event("kingmaker:world3d-ready"));if(lastState)update(lastState);}
   catch(error){host.innerHTML='<div class="world3d-loading">3D world could not initialize. Try a browser with WebGL enabled.</div>';const status=document.getElementById("world3d-status");if(status)status.textContent="3D ENGINE UNAVAILABLE";console.error("KINGMAKER 3D:",error);}
 })();

@@ -791,3 +791,46 @@ test('ground-level resource interactions establish, pause and resume finite extr
   expect(await page.evaluate(id => window.KingmakerWorld3D.inspectResourceById(id), setup.nodeId)).toBe(true);
   await expect(page.locator('#world3d-ground-inspector')).toContainText('EXTRACTING');
 });
+
+
+test('ground-level building inspector assigns named workers and persists workplace efficiency on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const setup = await page.evaluate(() => {
+    const E = window.KingmakerEngine, state = E.createInitialState({ seed: 712033 });
+    state.resources.materials = 1000; state.resources.credits = 1000;
+    const placement = E.placeWorldBuilding(state, 'farm', { x: 7, z: 6, territoryId: 'home' });
+    const facilityId = E.facilityIdForPlacement(placement), residentId = state.citizens[0].id, population = state.nation.population;
+    const before = E.economicSnapshot(state).production.food;
+    localStorage.setItem('kingmaker_save_v1', E.exportSave(state));
+    return { facilityId, residentId, population, before };
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-tab="world3d"]').click();
+  await page.waitForFunction(() => !!window.KingmakerWorld3D?.inspectBuildingById, null, { timeout: 20000 });
+  expect(await page.evaluate(() => window.KingmakerWorld3D.enterGroundView('citizen-1'))).toBe(true);
+  expect(await page.evaluate(id => window.KingmakerWorld3D.inspectBuildingById(id), setup.facilityId)).toBe(true);
+  const inspector = page.locator('#world3d-ground-inspector');
+  await expect(inspector).toContainText('Workforce 0/4');
+  const bounds = await inspector.evaluate(element => ({ width: element.getBoundingClientRect().width, viewport: window.innerWidth }));
+  expect(bounds.width).toBeLessThanOrEqual(bounds.viewport);
+  await inspector.locator('[data-employment-resident]').selectOption(setup.residentId);
+  await inspector.locator('[data-action="assign-worker"]').click();
+  await expect(inspector).toContainText('Workforce 1/4');
+  await expect(inspector).toContainText('specialist efficiency');
+  const assigned = await page.evaluate(({ residentId, facilityId }) => {
+    const E = window.KingmakerEngine, state = E.migrateSave(JSON.parse(localStorage.getItem('kingmaker_save_v1')));
+    return { employment: state.citizens.find(item => item.id === residentId).employment, population: state.nation.population,
+      output: E.economicSnapshot(state).production.food, facility: E.employmentSnapshot(state).facilities.find(item => item.facilityId === facilityId) };
+  }, setup);
+  expect(assigned.employment.facilityId).toBe(setup.facilityId); expect(assigned.population).toBe(setup.population);
+  expect(assigned.output).toBeGreaterThan(setup.before); expect(assigned.facility.assigned).toBe(1);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-tab="world3d"]').click();
+  await page.waitForFunction(() => !!window.KingmakerWorld3D?.inspectBuildingById, null, { timeout: 20000 });
+  expect(await page.evaluate(() => window.KingmakerWorld3D.enterGroundView('citizen-1'))).toBe(true);
+  expect(await page.evaluate(id => window.KingmakerWorld3D.inspectBuildingById(id), setup.facilityId)).toBe(true);
+  await expect(page.locator('#world3d-ground-inspector')).toContainText('Workforce 1/4');
+  await page.locator('#world3d-ground-inspector [data-action="unassign-worker"]').click();
+  const unassigned = await page.evaluate(id => JSON.parse(localStorage.getItem('kingmaker_save_v1')).citizens.find(item => item.id === id).employment, setup.residentId);
+  expect(unassigned).toBeNull();
+});

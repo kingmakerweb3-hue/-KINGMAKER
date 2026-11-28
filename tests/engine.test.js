@@ -2819,3 +2819,44 @@ test("remote residents use their own rival nation's food and stability signals",
   assert.ok(resident.needs.food > 50);
   assert.ok(resident.needs.safety > 50);
 });
+
+
+test("named residents can staff placed facilities and improve specialist output without changing population", () => {
+  const state = Engine.createInitialState({ seed: 712031 });
+  state.resources.materials = 1000; state.resources.credits = 1000;
+  const placement = Engine.placeWorldBuilding(state, "farm", { x: 7, z: 6, territoryId: "home" });
+  const facilityId = Engine.facilityIdForPlacement(placement), residents = state.citizens.slice(0, 4);
+  const population = state.nation.population, before = Engine.economicSnapshot(state).production.food;
+  for (const resident of residents) Engine.assignCitizenEmployment(state, resident.id, facilityId);
+  const facility = Engine.employmentSnapshot(state).facilities.find(item => item.facilityId === facilityId);
+  assert.equal(facility.assigned, 4); assert.equal(facility.capacity, 4); assert.equal(facility.bonusPercent, 20);
+  assert.equal(Engine.employmentSnapshot(state).activeWorkers, 4); assert.equal(state.nation.population, population);
+  assert.ok(Engine.economicSnapshot(state).production.food > before);
+  assert.throws(() => Engine.assignCitizenEmployment(state, state.citizens[4].id, facilityId), /no open workforce slots/);
+  assert.throws(() => Engine.assignCitizenDestination(state, residents[0].id, { x: 9, z: 7 }), /assigned to a workplace/);
+  Engine.completeCitizenJourney(state, residents[0].id, residents[0].employment.workPoint);
+  assert.equal(residents[0].activity, "working at Farm");
+  const restored = Engine.migrateSave(JSON.parse(Engine.exportSave(state)));
+  assert.deepEqual(restored.citizens.find(item => item.id === residents[0].id).employment, residents[0].employment);
+  Engine.unassignCitizenEmployment(restored, residents[0].id);
+  assert.equal(restored.citizens.find(item => item.id === residents[0].id).employment, null);
+  assert.equal(restored.nation.population, population);
+});
+
+test("remote residents can work at local claimed-island facilities and invalid workplace records are rejected", () => {
+  const state = Engine.createInitialState({ seed: 712032 });
+  state.resources.materials = 2000; state.resources.credits = 2000;
+  const territory = state.world.territories.find(item => item.owner === "unclaimed");
+  Engine.claimTerritory(state, territory.id);
+  const placement = Engine.placeWorldBuilding(state, "mine", { x: territory.x, z: territory.z, territoryId: territory.id });
+  const facilityId = Engine.facilityIdForPlacement(placement), resident = state.world.remoteCitizens.find(item => item.territoryId === territory.id);
+  const population = state.nation.population;
+  Engine.assignCitizenEmployment(state, resident.id, facilityId);
+  assert.equal(resident.employment.facilityId, facilityId);
+  assert.equal(Engine.employmentSnapshot(state).facilities.find(item => item.facilityId === facilityId).assigned, 1);
+  assert.equal(state.nation.population, population);
+  assert.throws(() => Engine.assignRemoteCitizenDestination(state, resident.id, { x: territory.x + 1, z: territory.z + 1 }), /assigned to a workplace/);
+  const invalid = JSON.parse(Engine.exportSave(state));
+  invalid.world.remoteCitizens.find(item => item.id === resident.id).employment.facilityId = "missing-facility";
+  assert.throws(() => Engine.validateSave(invalid), /missing facility or island/);
+});

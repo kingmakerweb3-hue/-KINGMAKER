@@ -226,8 +226,8 @@
   }
   function remoteCitizenSpawnLocation(territory,index){const angle=(territory.phase||0)+index*2.399963229728653,radius=territory.radius*(.2+(index%3)*.12);return{x:Number((territory.x+Math.cos(angle)*radius).toFixed(3)),z:Number((territory.z+Math.sin(angle)*radius).toFixed(3))};}
   function validRemoteCitizenPoint(point,territory){if(!point||typeof point!=="object"||!Number.isFinite(point.x)||!Number.isFinite(point.z)||Math.abs(point.x)>30||Math.abs(point.z)>30)return false;return territory?.id==="home"?validCitizenPoint(point):!!territory&&Math.hypot(point.x-territory.x,point.z-territory.z)<=territory.radius*.82;}
-  function createRemoteCitizens(seed,territories=[]){const roles=["farmer","builder","engineer","merchant","researcher","medic","courier","artisan"];return territories.filter(t=>t&&t.id!=="home").flatMap((territory,ti)=>{const count=Math.min(4,Math.ceil(Math.max(0,Number(territory.population)||0)/35));return Array.from({length:count},(_,index)=>{const hash=((seed>>>0)+Math.imul(ti+1,2654435761)+Math.imul(index+1,2246822519))>>>0;return{id:territory.id+"-resident-"+(index+1),name:territory.name+" Resident "+(index+1),role:roles[(ti+index)%roles.length],territoryId:territory.id,location:remoteCitizenSpawnLocation(territory,index),destination:null,activity:"walking",goal:"support the local community",mood:62+(hash%30),needs:{food:70+(hash%20),energy:65+((hash>>>5)%25),safety:70+((hash>>>10)%25),belonging:60+((hash>>>15)%35)},memory:[{turn:1,text:"Settled into life on "+territory.name+"."}]};});});}
-  function normalizeRemoteCitizens(state){const territories=state.world.territories||[];if(state.world.remoteCitizens===undefined)state.world.remoteCitizens=createRemoteCitizens(state.seed,territories);if(!Array.isArray(state.world.remoteCitizens)||state.world.remoteCitizens.length>32)throw new Error("Remote resident data is invalid.");const byId=new Map(territories.map(t=>[t.id,t])),ids=new Set();for(const[index,citizen]of state.world.remoteCitizens.entries()){if(!citizen||typeof citizen!=="object"||Array.isArray(citizen))throw new Error("Remote resident data is invalid.");const territory=byId.get(citizen.territoryId);if(!territory||typeof citizen.id!=="string"||!/^[a-z0-9-]{1,64}$/.test(citizen.id)||ids.has(citizen.id)||!validRemoteCitizenPoint(citizen.location,territory)||(citizen.destination!==null&&citizen.destination!==undefined&&!validRemoteCitizenPoint(citizen.destination,territory)))throw new Error("Remote resident navigation data is invalid.");ids.add(citizen.id);citizen.name=typeof citizen.name==="string"&&citizen.name.trim()?citizen.name.slice(0,48):territory.name+" Resident "+(index+1);citizen.role=CITIZEN_ROLES.includes(citizen.role)?citizen.role:CITIZEN_ROLES[index%CITIZEN_ROLES.length];citizen.location={x:Number(citizen.location.x.toFixed(3)),z:Number(citizen.location.z.toFixed(3))};citizen.destination=citizen.destination?{x:Number(citizen.destination.x.toFixed(2)),z:Number(citizen.destination.z.toFixed(2))}:null;citizen.activity=typeof citizen.activity==="string"?citizen.activity.slice(0,64):"walking";citizen.goal=typeof citizen.goal==="string"?citizen.goal.slice(0,64):"support the local community";citizen.mood=safeInt(citizen.mood,65,100);citizen.needs=citizen.needs&&typeof citizen.needs==="object"?citizen.needs:{};for(const key of ["food","energy","safety","belonging"])citizen.needs[key]=safeInt(citizen.needs[key],65,100);citizen.memory=(Array.isArray(citizen.memory)?citizen.memory:[]).filter(m=>m&&Number.isInteger(m.turn)&&m.turn>=1&&m.turn<=state.turn&&typeof m.text==="string").slice(-8).map(m=>({turn:m.turn,text:m.text.slice(0,120)}));}}
+  function createRemoteCitizens(seed,territories=[]){const roles=["farmer","builder","engineer","merchant","researcher","medic","courier","artisan"];return territories.filter(t=>t&&t.id!=="home").flatMap((territory,ti)=>{const count=Math.min(4,Math.ceil(Math.max(0,Number(territory.population)||0)/35));return Array.from({length:count},(_,index)=>{const hash=((seed>>>0)+Math.imul(ti+1,2654435761)+Math.imul(index+1,2246822519))>>>0;return{id:territory.id+"-resident-"+(index+1),name:territory.name+" Resident "+(index+1),role:roles[(ti+index)%roles.length],territoryId:territory.id,location:remoteCitizenSpawnLocation(territory,index),destination:null,activity:"walking",goal:"support the local community",employment:null,mood:62+(hash%30),needs:{food:70+(hash%20),energy:65+((hash>>>5)%25),safety:70+((hash>>>10)%25),belonging:60+((hash>>>15)%35)},memory:[{turn:1,text:"Settled into life on "+territory.name+"."}]};});});}
+  function normalizeRemoteCitizens(state){const territories=state.world.territories||[];if(state.world.remoteCitizens===undefined)state.world.remoteCitizens=createRemoteCitizens(state.seed,territories);if(!Array.isArray(state.world.remoteCitizens)||state.world.remoteCitizens.length>32)throw new Error("Remote resident data is invalid.");const byId=new Map(territories.map(t=>[t.id,t])),ids=new Set();for(const[index,citizen]of state.world.remoteCitizens.entries()){if(!citizen||typeof citizen!=="object"||Array.isArray(citizen))throw new Error("Remote resident data is invalid.");const territory=byId.get(citizen.territoryId);if(!territory||typeof citizen.id!=="string"||!/^[a-z0-9-]{1,64}$/.test(citizen.id)||ids.has(citizen.id)||!validRemoteCitizenPoint(citizen.location,territory)||(citizen.destination!==null&&citizen.destination!==undefined&&!validRemoteCitizenPoint(citizen.destination,territory)))throw new Error("Remote resident navigation data is invalid.");ids.add(citizen.id);citizen.name=typeof citizen.name==="string"&&citizen.name.trim()?citizen.name.slice(0,48):territory.name+" Resident "+(index+1);citizen.role=CITIZEN_ROLES.includes(citizen.role)?citizen.role:CITIZEN_ROLES[index%CITIZEN_ROLES.length];citizen.location={x:Number(citizen.location.x.toFixed(3)),z:Number(citizen.location.z.toFixed(3))};citizen.destination=citizen.destination?{x:Number(citizen.destination.x.toFixed(2)),z:Number(citizen.destination.z.toFixed(2))}:null;citizen.activity=typeof citizen.activity==="string"?citizen.activity.slice(0,64):"walking";citizen.goal=typeof citizen.goal==="string"?citizen.goal.slice(0,64):"support the local community";if(citizen.employment===undefined)citizen.employment=null;citizen.mood=safeInt(citizen.mood,65,100);citizen.needs=citizen.needs&&typeof citizen.needs==="object"?citizen.needs:{};for(const key of ["food","energy","safety","belonging"])citizen.needs[key]=safeInt(citizen.needs[key],65,100);citizen.memory=(Array.isArray(citizen.memory)?citizen.memory:[]).filter(m=>m&&Number.isInteger(m.turn)&&m.turn>=1&&m.turn<=state.turn&&typeof m.text==="string").slice(-8).map(m=>({turn:m.turn,text:m.text.slice(0,120)}));}}
   function createResourceDeposits(seed, territories = []) {
     let value = (seed >>> 0) || 1;
     const random = () => {
@@ -358,7 +358,7 @@
     const citizens = Array.from({ length: count }, (_, i) => ({
       id: "citizen-" + (i + 1), name: CITIZEN_NAMES[(i + (seed % CITIZEN_NAMES.length)) % CITIZEN_NAMES.length] + " " + (i + 1),
       role: CITIZEN_ROLES[i % CITIZEN_ROLES.length], territoryId: "home", home: "residential-" + (i % 3 + 1),
-      workplace: "district-" + (i % 4 + 1), location: citizenSpawnLocation(i), destination: null,
+      workplace: "district-" + (i % 4 + 1), employment: null, location: citizenSpawnLocation(i), destination: null,
       needs: { food: 70 + (i * 7) % 25, energy: 65 + (i * 11) % 30, safety: 72 + (i * 5) % 24, belonging: 60 + (i * 13) % 35 },
       mood: 65 + (i * 3) % 25, goal: ["improve home", "master profession", "support community", "save resources"][i % 4],
       memory: [{ turn: 1, text: "Joined the new civilization." }], activity: "working", age: 18 + (i * 7) % 48,
@@ -386,6 +386,7 @@
       c.role = CITIZEN_ROLES.includes(c.role) ? c.role : CITIZEN_ROLES[i % CITIZEN_ROLES.length];
       c.home = typeof c.home === "string" ? c.home.slice(0, 40) : "residential-1";
       c.workplace = typeof c.workplace === "string" ? c.workplace.slice(0, 40) : "district-1";
+      if (c.employment === undefined) c.employment = null;
       c.territoryId = typeof c.territoryId === "string" ? c.territoryId : "home";
       const territory = (state.world?.territories || []).find(item => item.id === c.territoryId);
       const validPoint = point => c.territoryId === "home" ? validCitizenPoint(point) : validRemoteCitizenPoint(point, territory);
@@ -414,6 +415,7 @@
     const territory = (state.world?.territories || []).find(item => item.id === (citizen.territoryId || "home"));
     if (!territory || territory.owner !== "player") throw new Error("Only residents on player-controlled islands can receive exploration orders.");
     if (citizenInTransit(state, citizen.id)) throw new Error(citizen.name + " is aboard a passenger ferry.");
+    if (citizen.employment) throw new Error(citizen.name + " is assigned to a workplace; unassign them before issuing an exploration order.");
     if (citizen.destination) throw new Error(citizen.name + " is already travelling to a waypoint.");
     if (!validRemoteCitizenPoint(point, territory)) throw new Error(territory.id === "home" ? "Choose a destination on safe home-island terrain." : "Choose a destination inside " + territory.name + ".");
     const destination = { x: Number(point.x.toFixed(2)), z: Number(point.z.toFixed(2)) };
@@ -435,16 +437,23 @@
     }
     citizen.location = { ...citizen.destination };
     citizen.destination = null;
-    citizen.activity = territory.id === "home" ? "exploring the home island" : "exploring " + territory.name;
-    citizen.goal = "record a discovery";
-    citizen.memory.push({ turn: state.turn, text: territory.id === "home" ? "Reached a new location and explored the home island." : "Reached a new location and explored " + territory.name + "." });
+    if (citizen.employment) {
+      const workplace = BUILDINGS[citizen.employment.facilityType]?.name || "facility";
+      citizen.activity = "working at " + workplace;
+      citizen.goal = "contribute to " + workplace;
+      citizen.memory.push({ turn: state.turn, text: "Arrived at the " + workplace.toLowerCase() + " workplace." });
+    } else {
+      citizen.activity = territory.id === "home" ? "exploring the home island" : "exploring " + territory.name;
+      citizen.goal = "record a discovery";
+      citizen.memory.push({ turn: state.turn, text: territory.id === "home" ? "Reached a new location and explored the home island." : "Reached a new location and explored " + territory.name + "." });
+    }
     citizen.memory = citizen.memory.slice(-8);
     addEvent(state, citizen.name + (territory.id === "home" ? " reached a new location on the home island." : " reached a new location on " + territory.name + "."), "world");
     return citizen;
   }
 
-  function assignRemoteCitizenDestination(state,citizenId,point){if(!state||state.status!=="playing")throw new Error("Citizen orders are unavailable after a campaign ends.");const citizen=(state.world?.remoteCitizens||[]).find(item=>item.id===citizenId);if(!citizen)throw new Error("That island resident could not be found.");const territory=(state.world?.territories||[]).find(item=>item.id===citizen.territoryId);if(!territory||territory.owner!=="player")throw new Error("Only residents on player-controlled islands can receive exploration orders.");if(citizenInTransit(state,citizen.id))throw new Error(citizen.name+" is aboard a passenger ferry.");if(citizen.destination)throw new Error(citizen.name+" is already travelling to a waypoint.");if(!validRemoteCitizenPoint(point,territory))throw new Error("Choose a destination inside "+territory.name+".");const destination={x:Number(point.x.toFixed(2)),z:Number(point.z.toFixed(2))};if(Math.hypot(destination.x-citizen.location.x,destination.z-citizen.location.z)<.75)throw new Error("Choose a destination farther away.");citizen.destination=destination;citizen.activity="walking to waypoint";citizen.goal="explore "+territory.name;citizen.memory.push({turn:state.turn,text:"Set out to explore a new location on "+territory.name+"."});citizen.memory=citizen.memory.slice(-8);addEvent(state,citizen.name+" set out to explore "+territory.name+".","world");return citizen;}
-  function completeRemoteCitizenJourney(state,citizenId,point){const citizen=(state?.world?.remoteCitizens||[]).find(item=>item.id===citizenId);if(!citizen||!citizen.destination)throw new Error("That island resident has no active exploration waypoint.");const territory=(state.world?.territories||[]).find(item=>item.id===citizen.territoryId);if(!territory||territory.owner!=="player")throw new Error("That island is no longer under your control.");if(!validRemoteCitizenPoint(point,territory)||Math.hypot(point.x-citizen.destination.x,point.z-citizen.destination.z)>.3)throw new Error("The arrival point does not match the saved island waypoint.");citizen.location={...citizen.destination};citizen.destination=null;citizen.activity="exploring "+territory.name;citizen.goal="record a discovery";citizen.memory.push({turn:state.turn,text:"Reached a new location and explored "+territory.name+"."});citizen.memory=citizen.memory.slice(-8);addEvent(state,citizen.name+" reached a new location on "+territory.name+".","world");return citizen;}
+  function assignRemoteCitizenDestination(state,citizenId,point){if(!state||state.status!=="playing")throw new Error("Citizen orders are unavailable after a campaign ends.");const citizen=(state.world?.remoteCitizens||[]).find(item=>item.id===citizenId);if(!citizen)throw new Error("That island resident could not be found.");const territory=(state.world?.territories||[]).find(item=>item.id===citizen.territoryId);if(!territory||territory.owner!=="player")throw new Error("Only residents on player-controlled islands can receive exploration orders.");if(citizenInTransit(state,citizen.id))throw new Error(citizen.name+" is aboard a passenger ferry.");if(citizen.employment)throw new Error(citizen.name+" is assigned to a workplace; unassign them before issuing an exploration order.");if(citizen.destination)throw new Error(citizen.name+" is already travelling to a waypoint.");if(!validRemoteCitizenPoint(point,territory))throw new Error("Choose a destination inside "+territory.name+".");const destination={x:Number(point.x.toFixed(2)),z:Number(point.z.toFixed(2))};if(Math.hypot(destination.x-citizen.location.x,destination.z-citizen.location.z)<.75)throw new Error("Choose a destination farther away.");citizen.destination=destination;citizen.activity="walking to waypoint";citizen.goal="explore "+territory.name;citizen.memory.push({turn:state.turn,text:"Set out to explore a new location on "+territory.name+"."});citizen.memory=citizen.memory.slice(-8);addEvent(state,citizen.name+" set out to explore "+territory.name+".","world");return citizen;}
+  function completeRemoteCitizenJourney(state,citizenId,point){const citizen=(state?.world?.remoteCitizens||[]).find(item=>item.id===citizenId);if(!citizen||!citizen.destination)throw new Error("That island resident has no active exploration waypoint.");const territory=(state.world?.territories||[]).find(item=>item.id===citizen.territoryId);if(!territory||territory.owner!=="player")throw new Error("That island is no longer under your control.");if(!validRemoteCitizenPoint(point,territory)||Math.hypot(point.x-citizen.destination.x,point.z-citizen.destination.z)>.3)throw new Error("The arrival point does not match the saved island waypoint.");citizen.location={...citizen.destination};citizen.destination=null;if(citizen.employment){const workplace=BUILDINGS[citizen.employment.facilityType]?.name||"facility";citizen.activity="working at "+workplace;citizen.goal="contribute to "+workplace;citizen.memory.push({turn:state.turn,text:"Arrived at the "+workplace.toLowerCase()+" workplace."});}else{citizen.activity="exploring "+territory.name;citizen.goal="record a discovery";citizen.memory.push({turn:state.turn,text:"Reached a new location and explored "+territory.name+"."});}citizen.memory=citizen.memory.slice(-8);addEvent(state,citizen.name+" reached a new location on "+territory.name+".","world");return citizen;}
 
   function updateCitizenRelationships(state) {
     const citizens = state.citizens || [];
@@ -477,13 +486,17 @@
     for (const c of state.citizens) {
       if (citizenInTransit(state, c.id)) { c.activity = "aboard passenger ferry"; c.goal = "travelling between islands"; continue; }
       c.needs.food = clamp(c.needs.food - (state.resources.food > 0 ? 3 : 12), 0, 100);
-      c.needs.energy = clamp(c.needs.energy - 2 + (state.resources.power > 0 ? 1 : 0), 0, 100);
+      c.needs.energy = clamp(c.needs.energy - (c.employment ? 3 : 2) + (state.resources.power > 0 ? 1 : 0), 0, 100);
       c.needs.safety = clamp(c.needs.safety + (state.nation.stability >= 60 ? 2 : -4), 0, 100);
       c.needs.belonging = clamp(c.needs.belonging + (state.nation.stability >= 55 ? 1 : -2), 0, 100);
       const lowest = Object.keys(c.needs).sort((x, y) => c.needs[x] - c.needs[y])[0];
       if (c.needs[lowest] < 35) {
         c.activity = lowest === "food" ? "seeking food" : lowest === "energy" ? "resting" : lowest === "safety" ? "seeking safety" : "meeting neighbors";
         c.goal = "restore " + lowest;
+      } else if (c.employment) {
+        const workplace = BUILDINGS[c.employment.facilityType]?.name || "facility";
+        c.activity = c.destination ? "commuting to " + workplace : "working at " + workplace;
+        c.goal = "contribute to " + workplace;
       } else {
         c.activity = ["cultivating fields", "building infrastructure", "maintaining systems", "trading goods", "studying new ideas", "caring for residents", "moving supplies", "crafting goods"][CITIZEN_ROLES.indexOf(c.role)];
       }
@@ -522,7 +535,7 @@
 
       citizen.needs = citizen.needs && typeof citizen.needs === "object" ? citizen.needs : {};
       citizen.needs.food = clamp((Number.isFinite(citizen.needs.food) ? citizen.needs.food : 70) + (foodAvailable ? 3 : -8), 0, 100);
-      citizen.needs.energy = clamp((Number.isFinite(citizen.needs.energy) ? citizen.needs.energy : 65) + (housing ? 2 : -2), 0, 100);
+      citizen.needs.energy = clamp((Number.isFinite(citizen.needs.energy) ? citizen.needs.energy : 65) + (housing ? (citizen.employment ? 1 : 2) : (citizen.employment ? -3 : -2)), 0, 100);
       citizen.needs.safety = clamp((Number.isFinite(citizen.needs.safety) ? citizen.needs.safety : 70) + (secure ? 2 : -4), 0, 100);
       citizen.needs.belonging = clamp((Number.isFinite(citizen.needs.belonging) ? citizen.needs.belonging : 60) + (community ? 2 : -1), 0, 100);
       citizen.mood = Math.round((citizen.needs.food + citizen.needs.energy + citizen.needs.safety + citizen.needs.belonging) / 4);
@@ -545,6 +558,10 @@
       } else if (citizen.needs[lowest] < 35) {
         citizen.activity = lowest === "food" ? "seeking food" : lowest === "energy" ? "resting" : lowest === "safety" ? "seeking safety" : "meeting neighbors";
         citizen.goal = "restore " + lowest;
+      } else if (citizen.employment) {
+        const workplace = BUILDINGS[citizen.employment.facilityType]?.name || "facility";
+        citizen.activity = citizen.destination ? "commuting to " + workplace : "working at " + workplace;
+        citizen.goal = "contribute to " + workplace;
       } else {
         citizen.activity = "working locally as " + String(citizen.role || "resident");
         citizen.goal = "support local community";
@@ -801,6 +818,7 @@
       const territory = territoryById.get(item.territoryId);
       return !territory || territory.owner !== "player" || !pointIsInside(territory, item.x, item.z, 0.8);
     })) throw new Error("Building placement territory is invalid.");
+    normalizeEmploymentAssignments(normalized);
     if (normalized.world.placedRoads.some(road => {
       const territory = territoryById.get(road.territoryId);
       return !territory || territory.owner !== "player" ||
@@ -1196,18 +1214,147 @@
     return Object.values(TECHNOLOGIES).filter(t => t.effect === id && technologies.includes(Object.keys(TECHNOLOGIES).find(k => TECHNOLOGIES[k] === t)))
       .reduce((factor, t) => factor * t.factor, 1);
   }
-  function productionFor(buildings, technologies = []) {
+  function productionFor(buildings, technologies = [], employmentBonusByType = null) {
     const production = { food: 0, materials: 0, ore: 0, goods: 0, credits: 0, science: 0, power: 0, capacity: 0, logistics: 0 };
     for (const [id, definition] of Object.entries(BUILDINGS)) {
       const level = Number.isFinite(buildings[id]) ? Math.max(0, Math.floor(buildings[id])) : 0;
       for (const [key, amount] of Object.entries(definition.production)) {
-        production[key] += Math.floor(level * amount * factorFor(id, technologies));
+        production[key] += Math.floor(level * amount * factorFor(id, technologies) * (1 + Math.max(0, Math.min(.25, Number(employmentBonusByType?.[id]) || 0))));
       }
     }
     return production;
   }
   const JOBS_PER_LEVEL = { farm: 4, mine: 5, workshop: 5, factory: 8, transport: 4, market: 3, academy: 4, power: 4, housing: 1 };
   const JOBS_PER_DISTRICT = { residential: 1, commercial: 3, industrial: 5, agricultural: 4 };
+  function facilityIdForPlacement(placement) {
+    const type = placement?.type, territoryId = placement?.territoryId || "home";
+    const x = Number(placement?.x), z = Number(placement?.z);
+    if (!JOBS_PER_LEVEL[type] || !Number.isFinite(x) || !Number.isFinite(z)) return null;
+    return [type, territoryId, x.toFixed(2), z.toFixed(2)].join("|");
+  }
+  function employmentResidents(state) { return [...(state.citizens || []), ...(state.world?.remoteCitizens || [])]; }
+  function employmentWorkPoint(state, placement) {
+    const territory = (state.world?.territories || []).find(item => item.id === (placement.territoryId || "home"));
+    if (!territory) throw new Error("The facility island could not be found.");
+    const x = Number(placement.x), z = Number(placement.z), obstacles = territory.id === "home"
+      ? citizenHomeObstacles(state)
+      : (state.world?.placedBuildings || []).filter(item => (item.territoryId || "home") === territory.id).map(item => ({ x: item.x, z: item.z, radius: item.type === "farm" ? .92 : item.type === "factory" ? .84 : .72 }));
+    if (territory.id !== "home" && territory.garrison > 0) obstacles.push({ x: territory.x - territory.radius * .13, z: territory.z + territory.radius * .12, radius: .42 });
+    if (territory.id !== "home" && territory.fortificationLevel > 0) {
+      const count = Math.min(6, territory.fortificationLevel * 2), ring = territory.radius * .52;
+      for (let i = 0; i < count; i++) { const angle = (territory.phase || 0) + i * Math.PI * 2 / count; obstacles.push({ x: territory.x + Math.cos(angle) * ring, z: territory.z + Math.sin(angle) * ring, radius: .3 }); }
+    }
+    const candidates = [
+      { x: x + 1.7, z }, { x: x - 1.7, z }, { x, z: z + 1.7 }, { x, z: z - 1.7 },
+      { x: x + 1.25, z: z + 1.25 }, { x: x - 1.25, z: z + 1.25 },
+      { x: x + 1.25, z: z - 1.25 }, { x: x - 1.25, z: z - 1.25 }
+    ];
+    const point = candidates.map(item => ({ x: Number(item.x.toFixed(2)), z: Number(item.z.toFixed(2)) }))
+      .find(item => validRemoteCitizenPoint(item, territory) && !obstacles.some(obstacle => Math.hypot(item.x - obstacle.x, item.z - obstacle.z) < obstacle.radius + .22));
+    if (!point) throw new Error("No safe worker access point is available beside this facility.");
+    return point;
+  }
+  function employmentSnapshot(state) {
+    const residents = employmentResidents(state), territories = new Map((state.world?.territories || []).map(item => [item.id, item]));
+    const facilities = (state.world?.placedBuildings || []).map(placement => {
+      const territoryId = placement.territoryId || "home", territory = territories.get(territoryId), facilityId = facilityIdForPlacement(placement);
+      if (!facilityId || territory?.owner !== "player") return null;
+      const workers = residents.filter(citizen => citizen.employment?.facilityId === facilityId);
+      const activeWorkers = workers.filter(citizen => !citizenInTransit(state, citizen.id) &&
+        ["food", "energy", "safety", "belonging"].every(key => (Number(citizen.needs?.[key]) || 0) >= 20) && (Number(citizen.mood) || 0) >= 30);
+      const bonusPercent = Math.min(25, activeWorkers.length * 5);
+      return { facilityId, type: placement.type, territoryId, x: placement.x, z: placement.z,
+        capacity: JOBS_PER_LEVEL[placement.type], assigned: workers.length, active: activeWorkers.length, bonusPercent,
+        workers: workers.map(citizen => ({ id: citizen.id, name: citizen.name, role: citizen.role, activity: citizen.activity, active: activeWorkers.includes(citizen) })) };
+    }).filter(Boolean);
+    const productionBonusByType = {};
+    for (const type of Object.keys(JOBS_PER_LEVEL)) {
+      const levels = safeInt(state.buildings?.[type], 0, 10_000);
+      const totalBonus = facilities.filter(facility => facility.type === type).reduce((sum, facility) => sum + facility.bonusPercent / 100, 0);
+      productionBonusByType[type] = levels > 0 ? Math.min(.25, totalBonus / levels) : 0;
+    }
+    return { facilities, assignedWorkers: facilities.reduce((sum, facility) => sum + facility.assigned, 0),
+      activeWorkers: facilities.reduce((sum, facility) => sum + facility.active, 0), productionBonusByType };
+  }
+  function assignCitizenEmployment(state, citizenId, facilityId) {
+    if (!state || state.status !== "playing") throw new Error("Workplace assignments are unavailable after a campaign ends.");
+    const citizen = findPassengerCitizen(state, citizenId);
+    if (!citizen) throw new Error("That resident could not be found.");
+    const placement = (state.world?.placedBuildings || []).find(item => facilityIdForPlacement(item) === facilityId);
+    if (!placement) throw new Error("Choose a placed facility in the world.");
+    const territoryId = placement.territoryId || "home", territory = (state.world?.territories || []).find(item => item.id === territoryId);
+    if (!territory || territory.owner !== "player" || (citizen.territoryId || "home") !== territoryId) throw new Error("Residents can only work at facilities on their own player-controlled island.");
+    if (citizenInTransit(state, citizen.id)) throw new Error(citizen.name + " is aboard a passenger ferry.");
+    if (citizen.employment?.facilityId === facilityId) return citizen;
+    if (citizen.destination && !citizen.employment) throw new Error(citizen.name + " is already travelling to a waypoint.");
+    const assigned = employmentResidents(state).filter(item => item.id !== citizen.id && item.employment?.facilityId === facilityId).length;
+    if (assigned >= JOBS_PER_LEVEL[placement.type]) throw new Error("That facility has no open workforce slots.");
+    const workPoint = employmentWorkPoint(state, placement), workplace = BUILDINGS[placement.type].name;
+    citizen.employment = { facilityId, facilityType: placement.type, territoryId, workPoint, assignedTurn: state.turn };
+    citizen.destination = Math.hypot(citizen.location.x - workPoint.x, citizen.location.z - workPoint.z) >= .75 ? workPoint : null;
+    citizen.activity = citizen.destination ? "commuting to " + workplace : "working at " + workplace;
+    citizen.goal = "contribute to " + workplace;
+    citizen.memory = Array.isArray(citizen.memory) ? citizen.memory : [];
+    citizen.memory.push({ turn: state.turn, text: "Started work at a " + workplace.toLowerCase() + " in " + territory.name + "." });
+    citizen.memory = citizen.memory.slice(-8);
+    addEvent(state, citizen.name + " joined the " + workplace.toLowerCase() + " workforce in " + territory.name + ".", "economy");
+    return citizen;
+  }
+  function unassignCitizenEmployment(state, citizenId) {
+    if (!state || state.status !== "playing") throw new Error("Workplace assignments are unavailable after a campaign ends.");
+    const citizen = findPassengerCitizen(state, citizenId);
+    if (!citizen || !citizen.employment) throw new Error("That resident is not assigned to a workplace.");
+    const workplace = BUILDINGS[citizen.employment.facilityType]?.name || "facility";
+    if (citizen.destination && Math.hypot(citizen.destination.x - citizen.employment.workPoint.x, citizen.destination.z - citizen.employment.workPoint.z) < .15) citizen.destination = null;
+    citizen.employment = null;
+    citizen.activity = "available for work";
+    citizen.goal = "find a workplace";
+    citizen.memory = Array.isArray(citizen.memory) ? citizen.memory : [];
+    citizen.memory.push({ turn: state.turn, text: "Left the " + workplace.toLowerCase() + " workforce." });
+    citizen.memory = citizen.memory.slice(-8);
+    addEvent(state, citizen.name + " left a workplace and became available for reassignment.", "economy");
+    return citizen;
+  }
+  function clearEmploymentForTerritory(state, territoryId) {
+    for (const citizen of employmentResidents(state)) {
+      if (citizen.employment?.territoryId !== territoryId) continue;
+      if (citizen.destination && Math.hypot(citizen.destination.x - citizen.employment.workPoint.x, citizen.destination.z - citizen.employment.workPoint.z) < .15) citizen.destination = null;
+      citizen.employment = null;
+      citizen.activity = "seeking work";
+      citizen.goal = "find a workplace";
+    }
+  }
+  function normalizeEmploymentAssignments(state) {
+    const placements = new Map((state.world?.placedBuildings || []).map(item => [facilityIdForPlacement(item), item]));
+    const territories = new Map((state.world?.territories || []).map(item => [item.id, item])), counts = new Map();
+    for (const citizen of employmentResidents(state)) {
+      if (citizen.employment === undefined) citizen.employment = null;
+      const employment = citizen.employment;
+      if (employment === null) continue;
+      if (!employment || typeof employment !== "object" || Array.isArray(employment) || typeof employment.facilityId !== "string" ||
+          typeof employment.facilityType !== "string" || typeof employment.territoryId !== "string" || !employment.workPoint ||
+          !Number.isFinite(employment.workPoint.x) || !Number.isFinite(employment.workPoint.z) ||
+          !Number.isInteger(employment.assignedTurn) || employment.assignedTurn < 1 || employment.assignedTurn > state.turn) throw new Error("Employment assignment data is invalid.");
+      const placement = placements.get(employment.facilityId), territory = territories.get(employment.territoryId);
+      if (!placement || !territory) throw new Error("Employment assignment references a missing facility or island.");
+      if (territory.owner !== "player" || (citizen.territoryId || "home") !== territory.id) {
+        if (citizen.destination && Math.hypot(citizen.destination.x - employment.workPoint.x, citizen.destination.z - employment.workPoint.z) < .15) citizen.destination = null;
+        citizen.employment = null;
+        citizen.activity = "seeking work";
+        citizen.goal = "find a workplace";
+        continue;
+      }
+      if (employment.facilityType !== placement.type || employment.territoryId !== (placement.territoryId || "home") ||
+          !validRemoteCitizenPoint(employment.workPoint, territory) ||
+          Math.hypot(employment.workPoint.x - placement.x, employment.workPoint.z - placement.z) < 1 ||
+          Math.hypot(employment.workPoint.x - placement.x, employment.workPoint.z - placement.z) > 2.6 ||
+          (citizen.destination && Math.hypot(citizen.destination.x - employment.workPoint.x, citizen.destination.z - employment.workPoint.z) > .15) ||
+          citizenInTransit(state, citizen.id)) throw new Error("Employment assignment does not match its facility or resident.");
+      const assigned = (counts.get(employment.facilityId) || 0) + 1;
+      if (assigned > JOBS_PER_LEVEL[placement.type]) throw new Error("Facility workforce exceeds its job capacity.");
+      counts.set(employment.facilityId, assigned);
+    }
+  }
   function workforceFor(buildings) { return Object.entries(JOBS_PER_LEVEL).reduce((sum, [id, jobs]) => sum + safeInt(buildings[id], 0, 10_000) * jobs, 0); }
   function nationalPopulationFor(state) {
     const territories = state.world?.territories;
@@ -1275,14 +1422,14 @@
     }
     return syncNationalPopulation(state);
   }
-  function industrialOutput(resources, buildings, technologies = [], population = RESOURCE_LIMIT, workforceOverride = null) {
-    const base = productionFor(buildings, technologies);
+  function industrialOutput(resources, buildings, technologies = [], population = RESOURCE_LIMIT, workforceOverride = null, employmentBonusByType = null) {
+    const base = productionFor(buildings, technologies, employmentBonusByType);
     const factories = safeInt(buildings.factory, 0, 10_000);
     const workforce = workforceOverride === null ? workforceFor(buildings) : safeInt(workforceOverride, 0, RESOURCE_LIMIT);
     const staffing = workforce > 0 ? Math.min(1, Math.max(0, population) / workforce) : 1;
     for (const key of Object.keys(base)) base[key] = Math.floor(base[key] * staffing);
     const activeFactories = Math.min(Math.floor(factories * staffing), Math.floor(resources.materials / 5), Math.floor(resources.ore / 3), Math.floor(resources.power / 2));
-    base.goods = Math.floor(activeFactories * 10 * factorFor("factory", technologies));
+    base.goods = Math.floor(activeFactories * 10 * factorFor("factory", technologies) * (1 + Math.max(0, Math.min(.25, Number(employmentBonusByType?.factory) || 0))));
     const inputs = { materials: activeFactories * 5, ore: activeFactories * 3, power: activeFactories * 2 };
     return { production: base, inputs, activeFactories };
   }
@@ -1918,7 +2065,7 @@
       if (passengers > 0) {
         source.population -= passengers;
         const named = [...(state.citizens || []), ...(state.world?.remoteCitizens || [])].filter(citizen =>
-          (citizen.territoryId || "home") === source.id && !citizen.destination && !inTransitIds.has(citizen.id)
+          (citizen.territoryId || "home") === source.id && !citizen.destination && !citizen.employment && !inTransitIds.has(citizen.id)
         ).slice(0, Math.min(passengers, route.capacity));
         const citizenIds = named.map(citizen => citizen.id);
         route.inTransit = { passengers, remainingTurns: route.travelTurns, returning: false, citizenIds };
@@ -2134,19 +2281,20 @@
     const homePopulation = homeTerritory?.population ?? population;
     const districts = districtEffects(state);
     const military = militaryEffects(state);
+    const employment = employmentSnapshot(state);
     const civilianHomePopulation = Math.max(0, homePopulation - (homeTerritory?.garrison || 0) * GARRISON_MANPOWER_PER_UNIT);
     const homeJobs = workforceFor(state.buildings);
     const jobs = homeJobs + districts.workforce + military.manpower;
     const employed = Math.min(homeJobs, civilianHomePopulation) + districts.employed + military.manpower;
     const staffing = homeJobs > 0 ? Math.min(1, civilianHomePopulation / homeJobs) : 1;
     const creator = creatorEffects(state);
-    const base = productionFor(state.buildings, state.technologies);
+    const base = productionFor(state.buildings, state.technologies, employment.productionBonusByType);
     const renewablePower = worldEventActiveThisTurn(state, "energy_crisis") ? 0 : RENEWABLE_POWER_OUTPUT.wind + RENEWABLE_POWER_OUTPUT.solar;
     const industry = industrialOutput({ ...state.resources,
       materials: clamp(state.resources.materials + Math.floor(base.materials * staffing), 0, RESOURCE_LIMIT),
       ore: clamp(state.resources.ore + Math.floor(base.ore * staffing), 0, RESOURCE_LIMIT),
       power: clamp(state.resources.power + Math.floor(base.power * staffing) + renewablePower, 0, RESOURCE_LIMIT)
-    }, state.buildings, state.technologies, civilianHomePopulation, homeJobs);
+    }, state.buildings, state.technologies, civilianHomePopulation, homeJobs, employment.productionBonusByType);
     industry.production.power += renewablePower;
     for (const [resource, amount] of Object.entries(creator.production)) industry.production[resource] += amount;
     for (const [resource, amount] of Object.entries(districts.production)) industry.production[resource] += amount;
@@ -2158,7 +2306,7 @@
     industry.production.logistics += shipping.activeRoutes;
     const territories = territoryEffects(state);
     industry.production.credits += territories.credits;
-    return { population, production: industry.production, territoryInfluence: territories.influence, shipping, military,
+    return { population, production: industry.production, territoryInfluence: territories.influence, shipping, military, employment,
       consumption: { food: Math.ceil(population / (12 + Math.min(8, industry.production.logistics))), ...industry.inputs },
       workforce: jobs, employed, requiredJobs: Math.ceil(population / 10), activeFactories: industry.activeFactories };
   }
@@ -2754,10 +2902,11 @@
     const creator = creatorEffects(state);
     const districts = districtEffects(state);
     const military = militaryEffects(state);
+    const employment = employmentSnapshot(state);
     const homeTerritory = state.world.territories.find(territory => territory.id === "home");
     const homePopulation = homeTerritory?.population ?? state.nation.population;
     const civilianHomePopulation = Math.max(0, homePopulation - (homeTerritory?.garrison || 0) * GARRISON_MANPOWER_PER_UNIT);
-    const baseOutput = productionFor(state.buildings, state.technologies);
+    const baseOutput = productionFor(state.buildings, state.technologies, employment.productionBonusByType);
     const homeJobs = workforceFor(state.buildings);
     const jobs = homeJobs + districts.workforce + military.manpower;
     const employed = Math.min(homeJobs, civilianHomePopulation) + districts.employed + military.manpower;
@@ -2767,7 +2916,7 @@
       materials: clamp(state.resources.materials + Math.floor(baseOutput.materials * staffing), 0, RESOURCE_LIMIT),
       ore: clamp(state.resources.ore + Math.floor(baseOutput.ore * staffing), 0, RESOURCE_LIMIT),
       power: clamp(state.resources.power + Math.floor(baseOutput.power * staffing) + renewablePower, 0, RESOURCE_LIMIT)
-    }, state.buildings, state.technologies, civilianHomePopulation, homeJobs);
+    }, state.buildings, state.technologies, civilianHomePopulation, homeJobs, employment.productionBonusByType);
     const output = industry.production;
     output.power += renewablePower;
     for (const [resource, amount] of Object.entries(creator.production)) output[resource] += amount;
@@ -2925,6 +3074,7 @@
                 captured.lastLostTurn = state.turn;
                 captured.counterattackStatus = retreatingForce > 0 ? "available" : "unavailable";
                 captured.owner = "player";
+                clearEmploymentForTerritory(state, captured.id);
                 captured.claimedTurn = state.turn;
                 captured.development = Math.min(100, captured.development + 5);
                 for (const route of state.world.shippingRoutes || []) {
@@ -2951,6 +3101,7 @@
             const populationTransferred = Math.min(defendedTerritory.population, Math.max(0, state.nation.population - 1));
             defendedTerritory.population = populationTransferred;
             rival.population = Math.min(RESOURCE_LIMIT, rival.population + populationTransferred);
+            clearEmploymentForTerritory(state, defendedTerritory.id);
             defendedTerritory.owner = rival.id;
             defendedTerritory.claimedTurn = state.turn;
             defendedTerritory.lastLostOwnerId = "player";
@@ -3065,7 +3216,7 @@
   return {
     SAVE_VERSION, RESOURCE_LIMIT, RESOURCE_SITE_COST, RESOURCE_SITE_OUTPUT, RESOURCE_SITE_TYPES, SHIPPING_RESOURCES, INTERNATIONAL_TRADE_RESOURCES, INTERNATIONAL_TRADE_TARIFFS, STOCKPILE_LIMIT, PASSENGER_ROUTE_COST, PASSENGER_ROUTE_LIMIT, PASSENGER_ROUTE_UPKEEP, RENEWABLE_POWER_OUTPUT, GARRISON_RECRUIT_COST, MILITARY_UPKEEP_PER_UNIT, GARRISON_MANPOWER_PER_UNIT, MAX_FORTIFICATION_LEVEL, BUILDINGS, TECHNOLOGIES, CAMPAIGNS, CREATOR_EFFECTS, CREATOR_COMMISSION_COST, MAX_COMMISSIONED_CREATIONS,
     MAX_CREATOR_PUBLICATIONS, MAX_CREATOR_ROYALTY_PER_USE,
-    createInitialState, validateSave, migrateSave, createCitizens, createRemoteCitizens, updateCitizens, updateRemoteCitizens, assignCitizenDestination, completeCitizenJourney, assignRemoteCitizenDestination, completeRemoteCitizenJourney, createTerritories, createResourceDeposits, resourceSiteEffects, developResourceSite, setResourceSiteOperational, territoryClaimCost, claimTerritory, territoryEffects, expandRivals, developRivalTerritories, processRivalResourceSites, upgradeHarbor, garrisonCapacity, fortificationCost, territoryDefenseStrength, militaryEffects, recruitGarrison, buildFortification, developRivalMilitary, planRivalCounterattacks, COUNTERATTACK_WINDOW, COUNTERATTACK_COST, createShippingRoute, createInternationalTradeRoute, shippingRouteCapacity, shippingEffects, processShippingRoutes, passengerRouteCapacity, createPassengerRoute, passengerRouteEffects, processPassengerRoutes, productionFor, build, placeWorldBuilding, placeWorldDistrict, placeWorldRoad, trade,
+    createInitialState, validateSave, migrateSave, createCitizens, createRemoteCitizens, updateCitizens, updateRemoteCitizens, assignCitizenDestination, completeCitizenJourney, assignRemoteCitizenDestination, completeRemoteCitizenJourney, facilityIdForPlacement, employmentSnapshot, assignCitizenEmployment, unassignCitizenEmployment, createTerritories, createResourceDeposits, resourceSiteEffects, developResourceSite, setResourceSiteOperational, territoryClaimCost, claimTerritory, territoryEffects, expandRivals, developRivalTerritories, processRivalResourceSites, upgradeHarbor, garrisonCapacity, fortificationCost, territoryDefenseStrength, militaryEffects, recruitGarrison, buildFortification, developRivalMilitary, planRivalCounterattacks, COUNTERATTACK_WINDOW, COUNTERATTACK_COST, createShippingRoute, createInternationalTradeRoute, shippingRouteCapacity, shippingEffects, processShippingRoutes, passengerRouteCapacity, createPassengerRoute, passengerRouteEffects, processPassengerRoutes, productionFor, build, placeWorldBuilding, placeWorldDistrict, placeWorldRoad, trade,
     research, sendGift, offerTreaty, declareConflict, makePeace, registerCreation, commissionCreation, withdrawCreation, creatorEffects, creatorEffectFor,
     creatorProgress, creatorProfiles, creatorDemand, districtEffects, roadEffects, nationalPopulationFor, syncNationalPopulation,
     deleteCreation, advanceTurn, resolveWorldEvent, worldEventInfo, campaignObjectiveValue,

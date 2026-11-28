@@ -230,3 +230,16 @@ button{min-height:40px}
 .world3d-ground-inspector p,.world3d-ground-inspector small{margin:0;color:#b7c7d0;font-size:.78rem;line-height:1.45}
 .world3d-ground-inspector button{justify-self:end;min-height:34px;padding:4px 10px}
 @media(max-width:640px){.world3d-ground-controls:not([hidden]){grid-template-columns:repeat(3,44px)}.world3d-ground-controls button{min-height:46px}.world3d-toolbar>div{align-items:flex-start}.world3d-ground-inspector{top:8px;left:8px;width:calc(100% - 16px)}}
+
+
+/* Ground-level workplace management */
+.employment-panel{display:grid;gap:8px;padding-top:8px;border-top:1px solid rgba(147,177,194,.24)}
+.employment-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#f0d28e;font-size:.8rem}
+.employment-summary span{color:#8fe0b8;font-size:.74rem;font-weight:700}
+.employment-workers{display:grid;gap:6px;list-style:none;padding:0;margin:0}
+.employment-workers li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border:1px solid rgba(147,177,194,.2);border-radius:8px;background:rgba(255,255,255,.035)}
+.employment-workers li span{display:grid;gap:2px}.employment-workers li small{color:#9eb1bf;font-size:.7rem}
+.employment-controls{display:grid;gap:6px}.employment-controls label{color:#b8c8d4;font-size:.72rem}.employment-controls select{width:100%;min-height:36px;padding:6px 8px;border:1px solid #496478;border-radius:7px;background:#102236;color:#eaf2f7}
+.employment-controls button,.employment-workers button{min-height:32px;padding:5px 9px;border:1px solid #5b7a83;border-radius:7px;background:#163244;color:#d8edf0;font-size:.72rem;font-weight:700}
+.employment-panel>small{color:#9fb4c2;font-size:.68rem;line-height:1.4}
+@media(max-width:640px){.employment-workers li{align-items:flex-start}.employment-controls button{width:100%;min-height:40px}.employment-summary{align-items:flex-start;flex-direction:column}}
