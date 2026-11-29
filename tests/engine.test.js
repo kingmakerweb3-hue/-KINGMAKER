@@ -2828,14 +2828,21 @@ test("named residents can staff placed facilities and improve specialist output 
   const facilityId = Engine.facilityIdForPlacement(placement), residents = state.citizens.slice(0, 4);
   const population = state.nation.population, before = Engine.economicSnapshot(state).production.food;
   for (const resident of residents) Engine.assignCitizenEmployment(state, resident.id, facilityId);
-  const facility = Engine.employmentSnapshot(state).facilities.find(item => item.facilityId === facilityId);
-  assert.equal(facility.assigned, 4); assert.equal(facility.capacity, 4); assert.equal(facility.bonusPercent, 20);
-  assert.equal(Engine.employmentSnapshot(state).activeWorkers, 4); assert.equal(state.nation.population, population);
-  assert.ok(Engine.economicSnapshot(state).production.food > before);
+  let facility = Engine.employmentSnapshot(state).facilities.find(item => item.facilityId === facilityId);
+  assert.equal(facility.assigned, 4); assert.equal(facility.capacity, 4);
+  assert.equal(facility.active, 0); assert.equal(facility.bonusPercent, 0);
+  assert.equal(Engine.employmentSnapshot(state).activeWorkers, 0);
+  assert.equal(Engine.economicSnapshot(state).production.food, before);
+  assert.equal(state.nation.population, population);
+  assert.ok(residents.every(resident => resident.destination), "all four residents should be commuting to the facility");
   assert.throws(() => Engine.assignCitizenEmployment(state, state.citizens[4].id, facilityId), /no open workforce slots/);
   assert.throws(() => Engine.assignCitizenDestination(state, residents[0].id, { x: 9, z: 7 }), /assigned to a workplace/);
-  Engine.completeCitizenJourney(state, residents[0].id, residents[0].employment.workPoint);
-  assert.equal(residents[0].activity, "working at Farm");
+  for (const resident of residents) Engine.completeCitizenJourney(state, resident.id, resident.employment.workPoint);
+  facility = Engine.employmentSnapshot(state).facilities.find(item => item.facilityId === facilityId);
+  assert.equal(facility.active, 4); assert.equal(facility.bonusPercent, 20);
+  assert.equal(Engine.employmentSnapshot(state).activeWorkers, 4);
+  assert.ok(Engine.economicSnapshot(state).production.food > before);
+  assert.ok(residents.every(resident => resident.activity === "working at Farm"));
   const restored = Engine.migrateSave(JSON.parse(Engine.exportSave(state)));
   assert.deepEqual(restored.citizens.find(item => item.id === residents[0].id).employment, residents[0].employment);
   Engine.unassignCitizenEmployment(restored, residents[0].id);
@@ -2853,7 +2860,14 @@ test("remote residents can work at local claimed-island facilities and invalid w
   const population = state.nation.population;
   Engine.assignCitizenEmployment(state, resident.id, facilityId);
   assert.equal(resident.employment.facilityId, facilityId);
-  assert.equal(Engine.employmentSnapshot(state).facilities.find(item => item.facilityId === facilityId).assigned, 1);
+  let facility = Engine.employmentSnapshot(state).facilities.find(item => item.facilityId === facilityId);
+  assert.equal(facility.assigned, 1);
+  if (resident.destination) {
+    assert.equal(facility.active, 0, "a remote resident must finish commuting before contributing efficiency");
+    Engine.completeRemoteCitizenJourney(state, resident.id, resident.employment.workPoint);
+  }
+  facility = Engine.employmentSnapshot(state).facilities.find(item => item.facilityId === facilityId);
+  assert.equal(facility.active, 1); assert.equal(facility.bonusPercent, 5);
   assert.equal(state.nation.population, population);
   assert.throws(() => Engine.assignRemoteCitizenDestination(state, resident.id, { x: territory.x + 1, z: territory.z + 1 }), /assigned to a workplace/);
   const invalid = JSON.parse(Engine.exportSave(state));

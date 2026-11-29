@@ -881,7 +881,7 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
     const inTransit=new Set((lastState.world?.passengerRoutes||[]).flatMap(route=>route.inTransit?.citizenIds||[]));
     const residents=[...(lastState.citizens||[]),...(lastState.world?.remoteCitizens||[])];
     const available=residents.filter(citizen=>(citizen.territoryId||"home")===territoryId&&!citizen.employment&&!citizen.destination&&!inTransit.has(citizen.id));
-    const workers=(facility?.workers||[]).map(worker=>'<li><span><b>'+esc(worker.name)+'</b><small>'+esc(worker.role)+' · '+(worker.active?"active":"resting")+'</small></span><button type="button" data-action="unassign-worker" data-id="'+esc(worker.id)+'">Unassign</button></li>').join("");
+    const workers=(facility?.workers||[]).map(worker=>'<li><span><b>'+esc(worker.name)+'</b><small>'+esc(worker.role)+' · '+esc(worker.activity||(worker.active?"working":"inactive"))+'</small></span><button type="button" data-action="unassign-worker" data-id="'+esc(worker.id)+'">Unassign</button></li>').join("");
     let staffing="";
     if(facility){
       const options=available.map(citizen=>'<option value="'+esc(citizen.id)+'">'+esc(citizen.name)+' · '+esc(citizen.role)+'</option>').join("");

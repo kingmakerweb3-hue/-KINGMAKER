@@ -819,11 +819,25 @@ test('ground-level building inspector assigns named workers and persists workpla
   await expect(inspector).toContainText('specialist efficiency');
   const assigned = await page.evaluate(({ residentId, facilityId }) => {
     const E = window.KingmakerEngine, state = E.migrateSave(JSON.parse(localStorage.getItem('kingmaker_save_v1')));
-    return { employment: state.citizens.find(item => item.id === residentId).employment, population: state.nation.population,
-      output: E.economicSnapshot(state).production.food, facility: E.employmentSnapshot(state).facilities.find(item => item.facilityId === facilityId) };
+    const resident = state.citizens.find(item => item.id === residentId), facility = E.employmentSnapshot(state).facilities.find(item => item.facilityId === facilityId);
+    return { employment: resident.employment, commuting: !!resident.destination, population: state.nation.population, facility };
   }, setup);
   expect(assigned.employment.facilityId).toBe(setup.facilityId); expect(assigned.population).toBe(setup.population);
-  expect(assigned.output).toBeGreaterThan(setup.before); expect(assigned.facility.assigned).toBe(1);
+  expect(assigned.facility.assigned).toBe(1);
+  expect(assigned.commuting).toBe(true);
+  expect(assigned.facility.active).toBe(0); expect(assigned.facility.bonusPercent).toBe(0);
+  const arrived = await page.evaluate(({ residentId, facilityId }) => {
+    const E = window.KingmakerEngine, state = E.migrateSave(JSON.parse(localStorage.getItem('kingmaker_save_v1')));
+    const resident = state.citizens.find(item => item.id === residentId);
+    if (resident.destination) E.completeCitizenJourney(state, residentId, resident.employment.workPoint);
+    localStorage.setItem('kingmaker_save_v1', E.exportSave(state));
+    return { population: state.nation.population, activity: resident.activity, employment: E.employmentSnapshot(state) };
+  }, setup);
+  const arrivedFacility = arrived.employment.facilities.find(item => item.facilityId === setup.facilityId);
+  expect(arrived.population).toBe(setup.population);
+  expect(arrived.activity).toBe('working at Farm');
+  expect(arrivedFacility.active).toBe(1); expect(arrivedFacility.bonusPercent).toBe(5);
+  expect(arrived.employment.productionBonusByType.farm).toBeGreaterThan(0);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('[data-tab="world3d"]').click();
   await page.waitForFunction(() => !!window.KingmakerWorld3D?.inspectBuildingById, null, { timeout: 20000 });

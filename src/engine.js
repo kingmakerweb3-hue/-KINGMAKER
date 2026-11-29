@@ -1260,8 +1260,15 @@
       const territoryId = placement.territoryId || "home", territory = territories.get(territoryId), facilityId = facilityIdForPlacement(placement);
       if (!facilityId || territory?.owner !== "player") return null;
       const workers = residents.filter(citizen => citizen.employment?.facilityId === facilityId);
-      const activeWorkers = workers.filter(citizen => !citizenInTransit(state, citizen.id) &&
-        ["food", "energy", "safety", "belonging"].every(key => (Number(citizen.needs?.[key]) || 0) >= 20) && (Number(citizen.mood) || 0) >= 30);
+      const activeWorkers = workers.filter(citizen => {
+        const workPoint = citizen.employment?.workPoint;
+        const atWork = !!workPoint && !citizen.destination &&
+          Number.isFinite(citizen.location?.x) && Number.isFinite(citizen.location?.z) &&
+          Math.hypot(citizen.location.x - workPoint.x, citizen.location.z - workPoint.z) <= .75;
+        return atWork && !citizenInTransit(state, citizen.id) &&
+          ["food", "energy", "safety", "belonging"].every(key => (Number(citizen.needs?.[key]) || 0) >= 20) &&
+          (Number(citizen.mood) || 0) >= 30;
+      });
       const bonusPercent = Math.min(25, activeWorkers.length * 5);
       return { facilityId, type: placement.type, territoryId, x: placement.x, z: placement.z,
         capacity: JOBS_PER_LEVEL[placement.type], assigned: workers.length, active: activeWorkers.length, bonusPercent,
