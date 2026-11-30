@@ -885,13 +885,16 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
     const ledger=facility?.ledger;
     const formatAmounts=values=>Object.entries(values||{}).filter(([,amount])=>Number(amount)>0).map(([resource,amount])=>amount+" "+resource).join(", ")||"none";
     const ledgerMarkup=ledger?'<section class="facility-ledger" data-facility-ledger="'+esc(facilityId)+'"><b>Production · '+esc(ledger.status.replace(/-/g," "))+'</b><small>Turn '+(ledger.lastTurn||"not yet simulated")+' · '+esc(ledger.reason)+'</small><small>Last output: '+esc(formatAmounts(ledger.lastOutputs))+'</small><small>Last inputs: '+esc(formatAmounts(ledger.lastInputs))+'</small></section>':"";
+    const operationControl=lastState.status==="playing"&&territory?.owner==="player"
+      ?'<div class="employment-controls"><button type="button" data-action="'+(facility?.operational===false?"resume-facility":"pause-facility")+'" data-facility-id="'+esc(facilityId)+'">'+(facility?.operational===false?"Resume production":"Pause production")+'</button></div>'
+      :"";
     let staffing="";
     if(facility){
       const options=available.map(citizen=>'<option value="'+esc(citizen.id)+'">'+esc(citizen.name)+' · '+esc(citizen.role)+'</option>').join("");
       const assign=lastState.status==="playing"&&territory?.owner==="player"&&facility.assigned<facility.capacity&&available.length
         ?'<div class="employment-controls"><label for="world3d-employment-resident">Available resident</label><select id="world3d-employment-resident" data-employment-resident>'+options+'</select><button type="button" data-action="assign-worker" data-facility-id="'+esc(facilityId)+'">Assign resident</button></div>'
         :'<small>'+(facility.assigned>=facility.capacity?"All workforce slots are filled.":available.length?"Workplace management is unavailable.":"No unassigned residents are currently available on this island.")+'</small>';
-      staffing='<section class="employment-panel"><div class="employment-summary"><b>Workforce '+facility.assigned+'/'+facility.capacity+'</b><span>+'+facility.bonusPercent+'% specialist efficiency</span></div>'+ledgerMarkup+'<ul class="employment-workers">'+(workers||'<li><small>No named residents assigned yet.</small></li>')+'</ul>'+assign+'<small>Named agents represent existing residents; assignments do not add population or duplicate the national wage/food ledger.</small></section>';
+      staffing='<section class="employment-panel"><div class="employment-summary"><b>Workforce '+facility.assigned+'/'+facility.capacity+'</b><span>+'+facility.bonusPercent+'% specialist efficiency</span></div>'+ledgerMarkup+operationControl+'<ul class="employment-workers">'+(workers||'<li><small>No named residents assigned yet.</small></li>')+'</ul>'+assign+'<small>Named agents represent existing residents; assignments do not add population or duplicate the national wage/food ledger.</small></section>';
     }else if(!facilityId){
       staffing='<small>Place a facility from the construction palette to manage named workers here. Starting structures without a saved placement remain in the national workforce simulation.</small>';
     }else{

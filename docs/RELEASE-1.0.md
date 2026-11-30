@@ -28,7 +28,7 @@ Release 1.0 is a complete, hosted **web game**. It is not an app-store release.
 - Citizens and vehicles animate without breaking controls or causing unacceptable performance.
 - Home- and claimed-outer-island resident waypoints recalculate obstacle-aware paths after save reload and infrastructure changes; named passenger ferry manifests board, travel, divert and disembark without changing aggregate population; ground-level resident-follow exploration supports terrain-aware movement, keyboard and touch controls, building inspection, finite resource-site establishment/pause/resume, named workplace assignments, visible resident commutes, and return to the aerial strategy camera.
 - Functional placement/selection controls, camera controls, and clear selected-object feedback.
-- Ground-level placed-facility inspectors show job capacity, named workers, assignment/unassignment controls, per-facility input/output ledgers, local stockpile state and operating/shortage/storage-full status without duplicating population or wage accounting.
+- Ground-level placed-facility inspectors show job capacity, named workers, assignment/unassignment controls, per-facility input/output ledgers, local stockpile state and operating/paused/shortage/storage-full status, with pause/resume controls that stop all facility inputs and outputs without duplicating population or wage accounting.
 - Industrial, harbor and renewable-energy areas are visually legible and connected to game systems.
 - Usable interface at target desktop resolutions, with graceful small-screen behavior and accessible labels/keyboard focus for key controls.
 

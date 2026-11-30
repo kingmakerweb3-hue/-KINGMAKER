@@ -394,7 +394,7 @@ test('home-island garrison recruitment and fortification persist in the military
     return { schemaVersion: state.schemaVersion, garrison: home.garrison, fortificationLevel: home.fortificationLevel,
       military: window.KingmakerEngine.economicSnapshot(state).military };
   });
-  expect(saved.schemaVersion).toBe(21);
+  expect(saved.schemaVersion).toBe(22);
   expect(saved.garrison).toBe(setup.initialGarrison + 1);
   expect(saved.fortificationLevel).toBe(1);
   expect(saved.military.units).toBe(setup.initialGarrison + 1);
@@ -879,4 +879,57 @@ test("ground-level facility inspector shows the independent production ledger af
     return save.world.placedBuildings.find(item => window.KingmakerEngine.facilityIdForPlacement(item) === id).ledger;
   }, setup.facilityId);
   expect(ledger.status).toBe("operating"); expect(ledger.lastOutputs.food).toBeGreaterThan(0);
+});
+
+
+test('ground-level facility production can be paused and resumed on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const setup = await page.evaluate(() => {
+    const E = window.KingmakerEngine, state = E.createInitialState({ seed: 712047 });
+    state.resources.materials = 2000; state.resources.credits = 3000; state.resources.food = 1000;
+    const placement = E.placeWorldBuilding(state, 'farm', { x: 7, z: 6, territoryId: 'home' });
+    const facilityId = E.facilityIdForPlacement(placement);
+    for (const resident of state.citizens.slice(0, 4)) {
+      E.assignCitizenEmployment(state, resident.id, facilityId);
+      E.completeCitizenJourney(state, resident.id, resident.employment.workPoint);
+    }
+    localStorage.setItem('kingmaker_save_v1', E.exportSave(state));
+    return { facilityId };
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-tab="world3d"]').click();
+  await page.waitForFunction(() => !!window.KingmakerWorld3D?.inspectBuildingById, null, { timeout: 20000 });
+  expect(await page.evaluate(() => window.KingmakerWorld3D.enterGroundView('citizen-1'))).toBe(true);
+  expect(await page.evaluate(id => window.KingmakerWorld3D.inspectBuildingById(id), setup.facilityId)).toBe(true);
+  const inspector = page.locator('#world3d-ground-inspector');
+  await expect(inspector.getByRole('button', { name: 'Pause production' })).toBeVisible();
+  await inspector.getByRole('button', { name: 'Pause production' }).click();
+  await expect(inspector.getByRole('button', { name: 'Resume production' })).toBeVisible();
+  await page.locator('#advance-turn').click();
+  const paused = await page.evaluate(facilityId => {
+    const save = JSON.parse(localStorage.getItem('kingmaker_save_v1'));
+    const placement = save.world.placedBuildings.find(item => window.KingmakerEngine.facilityIdForPlacement(item) === facilityId);
+    return { schemaVersion: save.schemaVersion, operational: placement.operational, status: placement.ledger.status,
+      outputs: placement.ledger.lastOutputs, inputs: placement.ledger.lastInputs };
+  }, setup.facilityId);
+  expect(paused.schemaVersion).toBe(22);
+  expect(paused.operational).toBe(false);
+  expect(paused.status).toBe('paused');
+  expect(Object.values(paused.outputs).every(amount => amount === 0)).toBe(true);
+  expect(Object.values(paused.inputs).every(amount => amount === 0)).toBe(true);
+  await inspector.getByRole('button', { name: 'Resume production' }).click();
+  await page.locator('#advance-turn').click();
+  const resumed = await page.evaluate(facilityId => {
+    const save = JSON.parse(localStorage.getItem('kingmaker_save_v1'));
+    const placement = save.world.placedBuildings.find(item => window.KingmakerEngine.facilityIdForPlacement(item) === facilityId);
+    return { operational: placement.operational, status: placement.ledger.status, food: placement.ledger.lastOutputs.food };
+  }, setup.facilityId);
+  expect(resumed.operational).toBe(true);
+  expect(resumed.status).toBe('operating');
+  expect(resumed.food).toBeGreaterThan(0);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-tab="world3d"]').click();
+  expect(await page.evaluate(() => window.KingmakerWorld3D.enterGroundView('citizen-1'))).toBe(true);
+  expect(await page.evaluate(id => window.KingmakerWorld3D.inspectBuildingById(id), setup.facilityId)).toBe(true);
+  await expect(page.locator('#world3d-ground-inspector').getByRole('button', { name: 'Pause production' })).toBeVisible();
 });

@@ -462,6 +462,7 @@
       if(action==="resume-resource-site"){const site=E.setResourceSiteOperational(state,id,true);toast(site.resource+" extraction resumed.","success");}
       if(action==="assign-worker"){const residentId=$("world3d-ground-inspector")?.querySelector("[data-employment-resident]")?.value;if(!residentId)throw new Error("Choose a resident to assign.");const resident=E.assignCitizenEmployment(state,residentId,facilityId);toast(resident.name+" assigned to the workplace.","success");}
       if(action==="unassign-worker"){const resident=E.unassignCitizenEmployment(state,id);toast(resident.name+" is now available for work.","success");}
+      if(action==="pause-facility"||action==="resume-facility"){const facility=E.setFacilityOperational(state,facilityId,action==="resume-facility");toast(E.BUILDINGS[facility.type].name+(action==="resume-facility"?" production resumed.":" production paused."),"success");}
       if(action==="claim-territory"){const territory=E.claimTerritory(state,id);toast(territory.name+" claimed. Regional income begins next turn.","success");}
       if(action==="recruit-garrison"){const territory=E.recruitGarrison(state,id);toast("Garrison recruited on "+territory.name+". Military upkeep is now "+E.militaryEffects(state).upkeep+" credits per turn.","success");}
       if(action==="build-fortification"){const territory=E.buildFortification(state,id);toast(territory.name+" fortified to level "+territory.fortificationLevel+".","success");}

@@ -5,7 +5,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  const SAVE_VERSION = 21;
+  const SAVE_VERSION = 22;
   const CREATOR_EFFECTS = {
     "City Design": { label: "+25 population capacity", capacity: 25 },
     Building: { label: "+2 materials per turn", production: { materials: 2 } },
@@ -629,7 +629,7 @@
     if (!Array.isArray(normalized.world.placedBuildings)) normalized.world.placedBuildings = [];
     if (!Array.isArray(normalized.world.placedRoads)) normalized.world.placedRoads = [];
     if (!Array.isArray(normalized.world.placedDistricts)) normalized.world.placedDistricts = [];
-    normalized.world.placedBuildings.forEach(item => { if (item && item.territoryId === undefined) item.territoryId = "home"; if (item && item.ledger === undefined) item.ledger = createFacilityLedger(); });
+    normalized.world.placedBuildings.forEach(item => { if (item && item.territoryId === undefined) item.territoryId = "home"; if (item && item.operational === undefined) item.operational = true; if (item && item.ledger === undefined) item.ledger = createFacilityLedger(); });
     normalized.world.placedRoads.forEach(item => { if (item && item.territoryId === undefined) item.territoryId = "home"; });
     normalized.world.placedDistricts.forEach(item => { if (item && item.territoryId === undefined) item.territoryId = "home"; });
     const needsTerritoryMigration = normalized.world.territories === undefined;
@@ -696,6 +696,7 @@
         new Set(normalized.world.processedEventIds).size !== normalized.world.processedEventIds.length ||
         normalized.world.processedEventIds.some(id => typeof id !== "string" || id.length > 64)) throw new Error("World event state is invalid.");
     if (normalized.world.placedBuildings.length > 10000 || normalized.world.placedBuildings.some(p => !p || !BUILDINGS[p.type] || !Number.isFinite(p.x) || !Number.isFinite(p.z) || Math.abs(p.x) > 30 || Math.abs(p.z) > 30 || typeof p.territoryId !== "string")) throw new Error("Building placement data is invalid.");
+    if (normalized.world.placedBuildings.some(p => typeof p.operational !== "boolean")) throw new Error("Facility operating state is invalid.");
     if (normalized.world.placedBuildings.some(p => !validFacilityLedger(p.ledger, p.type, normalized.turn))) throw new Error("Facility production ledger data is invalid.");
     if (normalized.world.placedRoads.length > 10000 || normalized.world.placedRoads.some(r => !r || !r.from || !r.to || ![r.from.x,r.from.z,r.to.x,r.to.z].every(Number.isFinite) || [r.from.x,r.from.z,r.to.x,r.to.z].some(n => Math.abs(n)>30) || Math.hypot(r.to.x-r.from.x,r.to.z-r.from.z)<1 || typeof r.territoryId !== "string")) throw new Error("Road placement data is invalid.");
     const districtTypes = ["residential", "commercial", "industrial", "agricultural"];
@@ -963,7 +964,7 @@
 
   function migrateSave(input) {
     if (input && input.schemaVersion === SAVE_VERSION) return validateSave(input);
-    if (input && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].includes(input.schemaVersion)) {
+    if (input && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].includes(input.schemaVersion)) {
       const state = copy(input);
       state.campaign = state.campaign || { id: "founding", completedObjectives: [], status: "active" };
       if (!CAMPAIGNS[state.campaign.id]) state.campaign.id = "founding";
@@ -1232,7 +1233,7 @@
   const JOBS_PER_DISTRICT = { residential: 1, commercial: 3, industrial: 5, agricultural: 4 };
   const FACILITY_LEDGER_OUTPUT_KEYS = Object.freeze([...RESOURCE_KEYS, "capacity", "logistics"]);
   const FACILITY_LEDGER_INPUT_KEYS = Object.freeze(["materials", "ore", "power"]);
-  const FACILITY_LEDGER_STATUSES = Object.freeze(["idle", "commuting", "inactive", "shortage", "storage-full", "operating"]);
+  const FACILITY_LEDGER_STATUSES = Object.freeze(["idle", "commuting", "inactive", "shortage", "storage-full", "operating", "paused"]);
   function emptyFacilityAmounts(keys) { return Object.fromEntries(keys.map(key => [key, 0])); }
   function createFacilityLedger() {
     return {
@@ -1305,7 +1306,7 @@
       });
       const bonusPercent = Math.min(25, activeWorkers.length * 5);
       return { facilityId, type: placement.type, territoryId, x: placement.x, z: placement.z,
-        capacity: JOBS_PER_LEVEL[placement.type], assigned: workers.length, active: activeWorkers.length, bonusPercent,
+        operational: placement.operational !== false, capacity: JOBS_PER_LEVEL[placement.type], assigned: workers.length, active: activeWorkers.length, bonusPercent,
         ledger: copy(placement.ledger || createFacilityLedger()),
         workers: workers.map(citizen => ({ id: citizen.id, name: citizen.name, role: citizen.role, activity: citizen.activity, active: activeWorkers.includes(citizen) })) };
     }).filter(Boolean);
@@ -1349,7 +1350,9 @@
       const lastInputs = emptyFacilityAmounts(FACILITY_LEDGER_INPUT_KEYS), lastOutputs = emptyFacilityAmounts(FACILITY_LEDGER_OUTPUT_KEYS);
       let status = "inactive", reason = "Island is not controlled by your nation.", staffing = 0;
       const inventory = inventoryByTerritory.get(territoryId);
-      if (territory?.owner === "player" && inventory) {
+      if (territory?.owner === "player" && inventory && placement.operational === false) {
+        status = "paused"; reason = "Production is paused by the nation owner.";
+      } else if (territory?.owner === "player" && inventory) {
         const passive = placement.type === "housing";
         staffing = passive ? 1 : active / capacity;
         if (!passive && assigned === 0) {
@@ -1650,9 +1653,21 @@
     );
     if (occupied) throw new Error("Choose a clear building site.");
     build(state, type);
-    state.world.placedBuildings.push({ type, x: Number(x.toFixed(2)), z: Number(z.toFixed(2)), territoryId: territory.id, ledger: createFacilityLedger() });
+    state.world.placedBuildings.push({ type, x: Number(x.toFixed(2)), z: Number(z.toFixed(2)), territoryId: territory.id, operational: true, ledger: createFacilityLedger() });
     territory.development = Math.min(100, territory.development + 1);
     return state.world.placedBuildings[state.world.placedBuildings.length - 1];
+  }
+  function setFacilityOperational(state, facilityId, operational) {
+    if (!state || state.status !== "playing") throw new Error("Facility operations are unavailable after a campaign ends.");
+    if (typeof operational !== "boolean") throw new Error("Facility operating state must be active or paused.");
+    const placement = (state.world?.placedBuildings || []).find(item => facilityIdForPlacement(item) === facilityId);
+    if (!placement) throw new Error("Placed facility not found.");
+    const territory = (state.world?.territories || []).find(item => item.id === (placement.territoryId || "home"));
+    if (!territory || territory.owner !== "player") throw new Error("Only the nation controlling this island can manage the facility.");
+    if ((placement.operational !== false) === operational) throw new Error(operational ? "This facility is already active." : "This facility is already paused.");
+    placement.operational = operational;
+    addEvent(state, BUILDINGS[placement.type].name + " on " + territory.name + (operational ? " resumed production." : " paused production."), "economy");
+    return placement;
   }
   function placeWorldDistrict(state, type, placement) {
     if (!["residential", "commercial", "industrial", "agricultural"].includes(type)) throw new Error("District type is invalid.");
@@ -3384,7 +3399,7 @@
   return {
     SAVE_VERSION, RESOURCE_LIMIT, RESOURCE_SITE_COST, RESOURCE_SITE_OUTPUT, RESOURCE_SITE_TYPES, SHIPPING_RESOURCES, INTERNATIONAL_TRADE_RESOURCES, INTERNATIONAL_TRADE_TARIFFS, STOCKPILE_LIMIT, PASSENGER_ROUTE_COST, PASSENGER_ROUTE_LIMIT, PASSENGER_ROUTE_UPKEEP, RENEWABLE_POWER_OUTPUT, GARRISON_RECRUIT_COST, MILITARY_UPKEEP_PER_UNIT, GARRISON_MANPOWER_PER_UNIT, MAX_FORTIFICATION_LEVEL, BUILDINGS, TECHNOLOGIES, CAMPAIGNS, CREATOR_EFFECTS, CREATOR_COMMISSION_COST, MAX_COMMISSIONED_CREATIONS,
     MAX_CREATOR_PUBLICATIONS, MAX_CREATOR_ROYALTY_PER_USE,
-    createInitialState, validateSave, migrateSave, createCitizens, createRemoteCitizens, updateCitizens, updateRemoteCitizens, assignCitizenDestination, completeCitizenJourney, assignRemoteCitizenDestination, completeRemoteCitizenJourney, facilityIdForPlacement, employmentSnapshot, assignCitizenEmployment, unassignCitizenEmployment, createTerritories, createResourceDeposits, resourceSiteEffects, developResourceSite, setResourceSiteOperational, territoryClaimCost, claimTerritory, territoryEffects, expandRivals, developRivalTerritories, processRivalResourceSites, upgradeHarbor, garrisonCapacity, fortificationCost, territoryDefenseStrength, militaryEffects, recruitGarrison, buildFortification, developRivalMilitary, planRivalCounterattacks, COUNTERATTACK_WINDOW, COUNTERATTACK_COST, createShippingRoute, createInternationalTradeRoute, shippingRouteCapacity, shippingEffects, processShippingRoutes, passengerRouteCapacity, createPassengerRoute, passengerRouteEffects, processPassengerRoutes, productionFor, build, placeWorldBuilding, placeWorldDistrict, placeWorldRoad, trade,
+    createInitialState, validateSave, migrateSave, createCitizens, createRemoteCitizens, updateCitizens, updateRemoteCitizens, assignCitizenDestination, completeCitizenJourney, assignRemoteCitizenDestination, completeRemoteCitizenJourney, facilityIdForPlacement, employmentSnapshot, assignCitizenEmployment, unassignCitizenEmployment, createTerritories, createResourceDeposits, resourceSiteEffects, developResourceSite, setResourceSiteOperational, territoryClaimCost, claimTerritory, territoryEffects, expandRivals, developRivalTerritories, processRivalResourceSites, upgradeHarbor, garrisonCapacity, fortificationCost, territoryDefenseStrength, militaryEffects, recruitGarrison, buildFortification, developRivalMilitary, planRivalCounterattacks, COUNTERATTACK_WINDOW, COUNTERATTACK_COST, createShippingRoute, createInternationalTradeRoute, shippingRouteCapacity, shippingEffects, processShippingRoutes, passengerRouteCapacity, createPassengerRoute, passengerRouteEffects, processPassengerRoutes, productionFor, build, placeWorldBuilding, setFacilityOperational, placeWorldDistrict, placeWorldRoad, trade,
     research, sendGift, offerTreaty, declareConflict, makePeace, registerCreation, commissionCreation, withdrawCreation, creatorEffects, creatorEffectFor,
     creatorProgress, creatorProfiles, creatorDemand, districtEffects, roadEffects, nationalPopulationFor, syncNationalPopulation,
     deleteCreation, advanceTurn, resolveWorldEvent, worldEventInfo, campaignObjectiveValue,

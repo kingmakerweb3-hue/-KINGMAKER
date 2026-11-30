@@ -2682,7 +2682,7 @@ test("schema 19 ferry saves preserve at-sea population while adding empty named 
   assert.equal(Engine.validateSave(migrated).nation.population, population);
 });
 
-test("schema 18 saves migrate to schema 21 with an empty passenger ferry network", () => {
+test("schema 18 saves migrate to schema 22 with an empty passenger ferry network", () => {
   const legacy = Engine.createInitialState({ seed: 881903 });
   legacy.schemaVersion = 18;
   delete legacy.world.passengerRoutes;
@@ -2960,7 +2960,7 @@ test("remote factories pause on local input shortages and consume inputs in prop
   assert.equal(territory.stockpile.power, 2);
 });
 
-test("schema 20 saves migrate facility ledgers and expanded local stockpiles to schema 21", () => {
+test("schema 20 saves migrate facility ledgers and expanded local stockpiles to schema 22", () => {
   const state = Engine.createInitialState({ seed: 712044 });
   state.resources.materials = 1000; state.resources.credits = 2000;
   Engine.placeWorldBuilding(state, "farm", { x: 7, z: 6, territoryId: "home" });
@@ -2968,10 +2968,64 @@ test("schema 20 saves migrate facility ledgers and expanded local stockpiles to 
   delete legacy.world.placedBuildings[0].ledger;
   for (const territory of legacy.world.territories) { delete territory.stockpile.goods; delete territory.stockpile.credits; }
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 21); assert.equal(migrated.world.placedBuildings[0].ledger.status, "idle");
+  assert.equal(migrated.schemaVersion, 22); assert.equal(migrated.world.placedBuildings[0].ledger.status, "idle");
   assert.equal(migrated.world.territories[0].stockpile.goods, 0); assert.equal(migrated.world.territories[0].stockpile.credits, 0);
   assert.deepEqual(Engine.SHIPPING_RESOURCES.slice().sort(), Object.keys(migrated.world.territories[0].stockpile).sort());
   const invalid = JSON.parse(Engine.exportSave(migrated)); invalid.world.placedBuildings[0].ledger.totalOutputs.ore = -1;
   assert.throws(() => Engine.validateSave(invalid), /Facility production ledger data is invalid/);
   assert.equal(Engine.migrateSave(JSON.parse(Engine.exportSave(migrated))).world.placedBuildings[0].ledger.status, "idle");
+});
+
+
+test("placed facilities can be paused and resumed without consuming inputs or producing output", () => {
+  const state = Engine.createInitialState({ seed: 712045 });
+  state.resources.materials = 2000; state.resources.credits = 3000; state.resources.food = 1000;
+  const placement = Engine.placeWorldBuilding(state, "farm", { x: 7, z: 6, territoryId: "home" });
+  const facilityId = Engine.facilityIdForPlacement(placement);
+  for (const resident of state.citizens.slice(0, 4)) {
+    Engine.assignCitizenEmployment(state, resident.id, facilityId);
+    Engine.completeCitizenJourney(state, resident.id, resident.employment.workPoint);
+  }
+  const activePreview = Engine.economicSnapshot(state);
+  assert.equal(activePreview.facilities.find(item => item.facilityId === facilityId).operational, true);
+  assert.equal(activePreview.facilities.find(item => item.facilityId === facilityId).status, "operating");
+  assert.throws(() => Engine.setFacilityOperational(state, facilityId, "false"), /must be active or paused/);
+  Engine.setFacilityOperational(state, facilityId, false);
+  assert.equal(placement.operational, false);
+  assert.throws(() => Engine.setFacilityOperational(state, facilityId, false), /already paused/);
+  const pausedPreview = Engine.economicSnapshot(state);
+  const pausedFacility = pausedPreview.facilities.find(item => item.facilityId === facilityId);
+  assert.equal(pausedFacility.operational, false);
+  assert.equal(pausedFacility.status, "paused");
+  assert.ok(pausedPreview.production.food < activePreview.production.food);
+  Engine.advanceTurn(state);
+  assert.equal(placement.ledger.status, "paused");
+  assert.equal(placement.ledger.lastOutputs.food, 0);
+  assert.equal(placement.ledger.totalOutputs.food, 0);
+  assert.equal(placement.ledger.lastInputs.materials, 0);
+  Engine.setFacilityOperational(state, facilityId, true);
+  assert.equal(placement.operational, true);
+  assert.throws(() => Engine.setFacilityOperational(state, facilityId, true), /already active/);
+  Engine.advanceTurn(state);
+  assert.equal(placement.ledger.status, "operating");
+  assert.ok(placement.ledger.lastOutputs.food > 0);
+  assert.ok(placement.ledger.totalOutputs.food > 0);
+  const restored = Engine.migrateSave(JSON.parse(Engine.exportSave(state)));
+  assert.equal(restored.world.placedBuildings[0].operational, true);
+  assert.deepEqual(restored.world.placedBuildings[0].ledger, placement.ledger);
+});
+
+test("schema 21 placed facilities migrate to enabled production and reject invalid operating flags", () => {
+  const state = Engine.createInitialState({ seed: 712046 });
+  state.resources.materials = 1000; state.resources.credits = 2000;
+  Engine.placeWorldBuilding(state, "farm", { x: 7, z: 6, territoryId: "home" });
+  const legacy = JSON.parse(Engine.exportSave(state));
+  legacy.schemaVersion = 21;
+  delete legacy.world.placedBuildings[0].operational;
+  const migrated = Engine.migrateSave(legacy);
+  assert.equal(migrated.schemaVersion, 22);
+  assert.equal(migrated.world.placedBuildings[0].operational, true);
+  const invalid = JSON.parse(Engine.exportSave(migrated));
+  invalid.world.placedBuildings[0].operational = "paused";
+  assert.throws(() => Engine.validateSave(invalid), /Facility operating state is invalid/);
 });
