@@ -912,7 +912,7 @@ test('ground-level facility production can be paused and resumed on mobile', asy
     return { schemaVersion: save.schemaVersion, operational: placement.operational, status: placement.ledger.status,
       outputs: placement.ledger.lastOutputs, inputs: placement.ledger.lastInputs };
   }, setup.facilityId);
-  expect(paused.schemaVersion).toBe(22);
+  expect(paused.schemaVersion).toBe(23);
   expect(paused.operational).toBe(false);
   expect(paused.status).toBe('paused');
   expect(Object.values(paused.outputs).every(amount => amount === 0)).toBe(true);
@@ -932,4 +932,36 @@ test('ground-level facility production can be paused and resumed on mobile', asy
   expect(await page.evaluate(() => window.KingmakerWorld3D.enterGroundView('citizen-1'))).toBe(true);
   expect(await page.evaluate(id => window.KingmakerWorld3D.inspectBuildingById(id), setup.facilityId)).toBe(true);
   await expect(page.locator('#world3d-ground-inspector').getByRole('button', { name: 'Pause production' })).toBeVisible();
+});
+
+
+test('facility production priority can be changed from the mobile inspector and survives reload', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const setup = await page.evaluate(() => {
+    const E = window.KingmakerEngine, state = E.createInitialState({ seed: 712048 });
+    state.resources.materials = 1000; state.resources.credits = 2000;
+    const placement = E.placeWorldBuilding(state, 'farm', { x: 7, z: 6, territoryId: 'home' });
+    const facilityId = E.facilityIdForPlacement(placement);
+    localStorage.setItem('kingmaker_save_v1', E.exportSave(state));
+    return { facilityId };
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-tab="world3d"]').click();
+  await page.waitForFunction(() => !!window.KingmakerWorld3D?.inspectBuildingById, null, { timeout: 20000 });
+  expect(await page.evaluate(() => window.KingmakerWorld3D.enterGroundView('citizen-1'))).toBe(true);
+  expect(await page.evaluate(id => window.KingmakerWorld3D.inspectBuildingById(id), setup.facilityId)).toBe(true);
+  const inspector = page.locator('#world3d-ground-inspector');
+  const priority = inspector.locator('[data-facility-priority]');
+  await expect(priority).toHaveValue('1');
+  await priority.selectOption('2');
+  await inspector.getByRole('button', { name: 'Apply priority' }).click();
+  const saved = await page.evaluate(id => JSON.parse(localStorage.getItem('kingmaker_save_v1')).world.placedBuildings
+    .find(item => window.KingmakerEngine.facilityIdForPlacement(item) === id).priority, setup.facilityId);
+  expect(saved).toBe(2);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-tab="world3d"]').click();
+  await page.waitForFunction(() => !!window.KingmakerWorld3D?.inspectBuildingById, null, { timeout: 20000 });
+  expect(await page.evaluate(() => window.KingmakerWorld3D.enterGroundView('citizen-1'))).toBe(true);
+  expect(await page.evaluate(id => window.KingmakerWorld3D.inspectBuildingById(id), setup.facilityId)).toBe(true);
+  await expect(page.locator('#world3d-ground-inspector [data-facility-priority]')).toHaveValue('2');
 });

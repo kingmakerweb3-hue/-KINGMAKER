@@ -28,7 +28,7 @@ Release 1.0 is a complete, hosted **web game**. It is not an app-store release.
 - Citizens and vehicles animate without breaking controls or causing unacceptable performance.
 - Home- and claimed-outer-island resident waypoints recalculate obstacle-aware paths after save reload and infrastructure changes; named passenger ferry manifests board, travel, divert and disembark without changing aggregate population; ground-level resident-follow exploration supports terrain-aware movement, keyboard and touch controls, building inspection, finite resource-site establishment/pause/resume, named workplace assignments, visible resident commutes, and return to the aerial strategy camera.
 - Functional placement/selection controls, camera controls, and clear selected-object feedback.
-- Ground-level placed-facility inspectors show job capacity, named workers, assignment/unassignment controls, per-facility input/output ledgers, local stockpile state and operating/paused/shortage/storage-full status, with pause/resume controls that stop all facility inputs and outputs without duplicating population or wage accounting.
+- Ground-level placed-facility inspectors show job capacity, named workers, assignment/unassignment controls, per-facility input/output ledgers, local stockpile state, operating/paused/shortage/storage-full status and low/normal/high production priority controls; higher-priority facilities receive shared island inputs first, while pause/resume stops all facility inputs and outputs without duplicating population or wage accounting.
 - Industrial, harbor and renewable-energy areas are visually legible and connected to game systems.
 - Usable interface at target desktop resolutions, with graceful small-screen behavior and accessible labels/keyboard focus for key controls.
 
@@ -64,9 +64,9 @@ Do not simulate these capabilities in marketing or imply they are live.
 - [ ] **Build:** clean install and documented start command work on supported Node.js version; no console-breaking runtime errors.
 - [ ] **Automated tests:** `npm run check` and `npm test` pass on Node 20 and 22 in CI.
 - [ ] **Gameplay:** a new campaign can be played through its main objectives; victory/defeat and restart work.
-- [ ] **Economy:** deterministic tests cover production, staffing, renewable power, factory throttling, market trades, shortages and crises.
+- [ ] **Economy:** deterministic tests cover production, staffing, facility priority allocation, renewable power, factory throttling, market trades, shortages and crises.
 - [ ] **Save safety:** save/export/import/recovery and legacy migration tests pass; malformed or oversized input is rejected safely.
-- [ ] **3D smoke test:** supported desktop browser loads the scene; camera, island selection and claims, home- and claimed-outer-island placement, local roads, resource extraction, harbor construction, domestic and international shipping, named passenger boarding/disembarkation and interruption recovery, targeted territorial conflict victory/defeat, population transfer, save/reload and turn updates work; no fatal WebGL errors.
+- [ ] **3D smoke test:** supported desktop browser loads the scene; camera, island selection and claims, home- and claimed-outer-island placement, local roads, resource extraction, harbor construction, domestic and international shipping, named passenger boarding/disembarkation and interruption recovery, targeted territorial conflict victory/defeat, population transfer, facility priority changes on mobile survive save/reload and turn updates work; no fatal WebGL errors.
 - [ ] **Performance:** representative target hardware sustains a usable frame rate in the populated archipelago scene; memory does not grow continuously during a 20-minute play session.
 - [ ] **Security:** server routes, input validation, dependencies, headers, secrets and any wallet code receive a documented review; no unreviewed real-money flow.
 - [ ] **Accessibility/usability:** core actions have labels, visible focus, readable contrast and a usable onboarding/tutorial path.
