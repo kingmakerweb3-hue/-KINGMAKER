@@ -2901,6 +2901,11 @@ test("remote facility output enters its island stockpile and is delivered throug
   const state = Engine.createInitialState({ seed: 712042 });
   state.resources.materials = 5000; state.resources.credits = 10000; state.resources.influence = 500;
   state.resources.food = 1000; state.resources.ore = 0; state.buildings.mine = 0;
+  const homeFarm = Engine.placeWorldBuilding(state, "farm", { x: 7, z: 6, territoryId: "home" });
+  for (const worker of state.citizens.slice(0, 4)) {
+    Engine.assignCitizenEmployment(state, worker.id, Engine.facilityIdForPlacement(homeFarm));
+    Engine.completeCitizenJourney(state, worker.id, worker.employment.workPoint);
+  }
   const territory = state.world.territories.find(item => item.owner === "unclaimed");
   Engine.claimTerritory(state, territory.id); Engine.upgradeHarbor(state, territory.id);
   const placement = Engine.placeWorldBuilding(state, "mine", { x: territory.x, z: territory.z, territoryId: territory.id });
@@ -2910,6 +2915,9 @@ test("remote facility output enters its island stockpile and is delivered throug
   Engine.assignCitizenEmployment(state, resident.id, facilityId);
   if (resident.destination) Engine.completeRemoteCitizenJourney(state, resident.id, resident.employment.workPoint);
   const route = Engine.createShippingRoute(state, territory.id, "home", "ore"), population = state.nation.population;
+  const regionalPreview = Engine.economicSnapshot(state).regionalProduction[territory.id];
+  assert.equal(regionalPreview.production.ore, 2);
+  assert.equal(regionalPreview.production.food, 0, "home-farm output must not leak into the remote island ledger");
   Engine.advanceTurn(state);
   assert.equal(placement.ledger.status, "operating"); assert.equal(placement.ledger.lastOutputs.ore, 2);
   assert.equal(route.inTransit.amount, 2); assert.equal(state.resources.ore, 0, "remote production must not bypass shipping");
@@ -2941,6 +2949,15 @@ test("remote factories pause on local input shortages and consume inputs in prop
   assert.equal(placement.ledger.lastOutputs.goods, 1);
   assert.equal(territory.stockpile.materials, 4); assert.equal(territory.stockpile.ore, 2);
   assert.equal(territory.stockpile.power, 1); assert.equal(territory.stockpile.goods, 1);
+  territory.stockpile.goods = 500;
+  territory.stockpile.materials = 5; territory.stockpile.ore = 3; territory.stockpile.power = 2;
+  resident.needs = { food: 90, energy: 90, safety: 90, belonging: 90 }; resident.mood = 90;
+  Engine.advanceTurn(state);
+  assert.equal(placement.ledger.status, "storage-full");
+  assert.deepEqual(placement.ledger.lastInputs, { materials: 0, ore: 0, power: 0 });
+  assert.equal(territory.stockpile.materials, 5);
+  assert.equal(territory.stockpile.ore, 3);
+  assert.equal(territory.stockpile.power, 2);
 });
 
 test("schema 20 saves migrate facility ledgers and expanded local stockpiles to schema 21", () => {

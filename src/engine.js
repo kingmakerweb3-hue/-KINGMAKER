@@ -1335,7 +1335,7 @@
     for (const territory of territories.values()) inventoryByTerritory.set(territory.id,
       territory.id === "home" ? homeInventory : commit ? territory.stockpile : { ...(territory.stockpile || createStockpile()) });
     const region = territoryId => {
-      if (!regional[territoryId]) regional[territoryId] = { production: { ...production }, consumption: emptyFacilityAmounts(FACILITY_LEDGER_INPUT_KEYS) };
+      if (!regional[territoryId]) regional[territoryId] = { production: emptyFacilityAmounts(FACILITY_LEDGER_OUTPUT_KEYS), consumption: emptyFacilityAmounts(FACILITY_LEDGER_INPUT_KEYS) };
       return regional[territoryId];
     };
     const entries = (state.world?.placedBuildings || []).map((placement, index) => ({ placement, index }))
