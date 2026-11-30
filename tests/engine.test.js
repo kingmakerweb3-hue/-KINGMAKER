@@ -1106,7 +1106,7 @@ test("schema 8 saves migrate to version 20 with deterministic archipelago deposi
   state.schemaVersion = 8;
   delete state.world.resourceNodes;
   const migrated = Engine.migrateSave(state);
-  assert.equal(migrated.schemaVersion, 21);
+  assert.equal(migrated.schemaVersion, 22);
   assert.deepEqual(migrated.world.resourceNodes, Engine.createResourceDeposits(state.seed, state.world.territories));
   const roundTrip = Engine.migrateSave(JSON.parse(Engine.exportSave(migrated)));
   assert.deepEqual(roundTrip.world.resourceNodes, migrated.world.resourceNodes);
@@ -1211,7 +1211,7 @@ test("version 9 saves migrate to schema 20 without losing existing extraction pr
   legacy.world.resourceNodes[0].operational = true;
   legacy.world.resourceNodes[0].operatedSinceTurn = 1;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 21);
+  assert.equal(migrated.schemaVersion, 22);
   assert.equal(migrated.world.territories.length, 9);
   assert.equal(migrated.world.resourceNodes.length, 16);
   assert.equal(migrated.world.resourceNodes[0].operational, true);
@@ -1331,7 +1331,7 @@ test("version 10 home placements migrate into schema 20 without changing their l
   legacy.world.placedRoads.push({ from: { x: -2, z: 0 }, to: { x: 2, z: 0 } });
   legacy.world.placedDistricts.push({ type: "residential", x: 1, z: 1, radius: 2.6 });
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 21);
+  assert.equal(migrated.schemaVersion, 22);
   assert.equal(migrated.world.placedBuildings[0].territoryId, "home");
   assert.equal(migrated.world.placedRoads[0].territoryId, "home");
   assert.equal(migrated.world.placedDistricts[0].territoryId, "home");
@@ -1348,7 +1348,7 @@ test("version 11 saves migrate with default harbor levels, local stockpiles and 
     delete territory.stockpile;
   }
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 21);
+  assert.equal(migrated.schemaVersion, 22);
   assert.equal(migrated.world.shippingRoutes.length, 0);
   assert.equal(migrated.world.territories.find(item => item.id === "home").harborLevel, 1);
   assert.ok(migrated.world.territories.filter(item => item.id !== "home").every(item => item.harborLevel === 0));
@@ -1636,7 +1636,7 @@ test("schema 12 player shipping routes migrate with explicit player ownership", 
   legacy.schemaVersion = 12;
   delete legacy.world.shippingRoutes[0].ownerId;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 21);
+  assert.equal(migrated.schemaVersion, 22);
   assert.equal(migrated.world.shippingRoutes[0].ownerId, "player");
 });
 
@@ -1821,7 +1821,7 @@ test("schema 13 saves migrate to version 20 while preserving domestic shipping r
   legacy.nation.population = legacy.world.territories.find(item => item.id === "home").population;
   legacy.schemaVersion = 13;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 21);
+  assert.equal(migrated.schemaVersion, 22);
   assert.equal(migrated.nation.population, migrated.world.territories.filter(item => item.owner === "player").reduce((sum, item) => sum + item.population, 0));
   assert.deepEqual(migrated.world.shippingRoutes, legacy.world.shippingRoutes);
 });
@@ -1836,7 +1836,7 @@ test("schema 14 saves add existing player-island residents to the national popul
   legacy.nation.population = home.population;
   legacy.schemaVersion = 14;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 21);
+  assert.equal(migrated.schemaVersion, 22);
   assert.equal(migrated.nation.population, home.population + island.population);
   assert.equal(migrated.world.territories.find(item => item.id === island.id).population, island.population);
 });
@@ -2168,7 +2168,7 @@ test("schema 15 saves migrate to local garrisons and validated fortification lev
   const home = migrated.world.territories.find(item => item.id === "home");
   const ironmarch = migrated.world.territories.find(item => item.owner === "ironmarch");
   const neutral = migrated.world.territories.find(item => item.owner === "unclaimed");
-  assert.equal(migrated.schemaVersion, 21);
+  assert.equal(migrated.schemaVersion, 22);
   assert.equal(home.garrison, 2);
   assert.equal(ironmarch.garrison, 3);
   assert.equal(ironmarch.fortificationLevel, 1);
@@ -2243,7 +2243,7 @@ test("schema 16 campaigns migrate without inventing former-owner counterattack h
   const state = Engine.createInitialState({ seed: 76101 });
   state.schemaVersion = 16;
   const migrated = Engine.migrateSave(state);
-  assert.equal(migrated.schemaVersion, 21);
+  assert.equal(migrated.schemaVersion, 22);
   assert.ok(migrated.world.territories.every(territory => territory.counterattackStatus === undefined));
   assert.doesNotThrow(() => Engine.validateSave(JSON.parse(Engine.exportSave(migrated))));
 });
@@ -2493,7 +2493,7 @@ test("schema 17 citizen saves migrate to deterministic home-island navigation de
     delete citizen.destination;
   }
   const migrated = Engine.migrateSave(state);
-  assert.equal(migrated.schemaVersion, 21);
+  assert.equal(migrated.schemaVersion, 22);
   for (let i = 0; i < migrated.citizens.length; i++) {
     assert.deepEqual(migrated.citizens[i].location, Engine.createCitizens(100, state.seed)[i].location);
     assert.equal(migrated.citizens[i].destination, null);
@@ -2687,7 +2687,7 @@ test("schema 18 saves migrate to schema 22 with an empty passenger ferry network
   legacy.schemaVersion = 18;
   delete legacy.world.passengerRoutes;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 21);
+  assert.equal(migrated.schemaVersion, 22);
   assert.deepEqual(migrated.world.passengerRoutes, []);
   assert.deepEqual(Engine.migrateSave(JSON.parse(Engine.exportSave(migrated))).world.passengerRoutes, []);
 });
@@ -2746,7 +2746,7 @@ test("schema 19 saves migrate deterministic remote resident records", () => {
   const legacy = Engine.createInitialState({ seed: 93004 });
   legacy.schemaVersion = 19; delete legacy.world.remoteCitizens;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 21);
+  assert.equal(migrated.schemaVersion, 22);
   assert.ok(migrated.world.remoteCitizens.length >= 8);
   assert.deepEqual(Engine.migrateSave(JSON.parse(Engine.exportSave(migrated))).world.remoteCitizens, migrated.world.remoteCitizens);
 });

@@ -1421,7 +1421,7 @@
         for (const key of FACILITY_LEDGER_OUTPUT_KEYS) ledger.totalOutputs[key] = safeInt(ledger.totalOutputs[key] + lastOutputs[key]);
         placement.ledger = ledger;
       }
-      facilities.push({ facilityId, type: placement.type, territoryId, assigned, active, capacity,
+      facilities.push({ facilityId, type: placement.type, territoryId, operational: placement.operational !== false, assigned, active, capacity,
         bonusPercent: summary?.bonusPercent || 0, status, reason, plannedInputs: lastInputs, plannedOutputs: lastOutputs,
         ledger: copy(commit ? ledger : placement.ledger || createFacilityLedger()) });
     }
