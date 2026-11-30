@@ -2977,18 +2977,20 @@ test("schema 20 saves migrate facility ledgers and expanded local stockpiles to 
 });
 
 
-test("placed facilities can be paused and resumed without consuming inputs or producing output", () => {
+test("placed factories can be paused and resumed without consuming inputs or producing output", () => {
   const state = Engine.createInitialState({ seed: 712045 });
   state.resources.materials = 2000; state.resources.credits = 3000; state.resources.food = 1000;
-  const placement = Engine.placeWorldBuilding(state, "farm", { x: 7, z: 6, territoryId: "home" });
+  state.resources.ore = 100; state.resources.power = 100;
+  const placement = Engine.placeWorldBuilding(state, "factory", { x: 7, z: 6, territoryId: "home" });
   const facilityId = Engine.facilityIdForPlacement(placement);
-  for (const resident of state.citizens.slice(0, 4)) {
+  for (const resident of state.citizens.slice(0, 8)) {
     Engine.assignCitizenEmployment(state, resident.id, facilityId);
     Engine.completeCitizenJourney(state, resident.id, resident.employment.workPoint);
   }
   const activePreview = Engine.economicSnapshot(state);
   assert.equal(activePreview.facilities.find(item => item.facilityId === facilityId).operational, true);
   assert.equal(activePreview.facilities.find(item => item.facilityId === facilityId).status, "operating");
+  assert.ok(activePreview.facilities.find(item => item.facilityId === facilityId).plannedOutputs.goods > 0);
   assert.throws(() => Engine.setFacilityOperational(state, facilityId, "false"), /must be active or paused/);
   Engine.setFacilityOperational(state, facilityId, false);
   assert.equal(placement.operational, false);
@@ -2997,19 +2999,23 @@ test("placed facilities can be paused and resumed without consuming inputs or pr
   const pausedFacility = pausedPreview.facilities.find(item => item.facilityId === facilityId);
   assert.equal(pausedFacility.operational, false);
   assert.equal(pausedFacility.status, "paused");
-  assert.ok(pausedPreview.production.food < activePreview.production.food);
+  assert.equal(pausedFacility.plannedOutputs.goods, 0);
+  assert.deepEqual(pausedFacility.plannedInputs, { materials: 0, ore: 0, power: 0 });
   Engine.advanceTurn(state);
   assert.equal(placement.ledger.status, "paused");
-  assert.equal(placement.ledger.lastOutputs.food, 0);
-  assert.equal(placement.ledger.totalOutputs.food, 0);
-  assert.equal(placement.ledger.lastInputs.materials, 0);
+  assert.equal(placement.ledger.lastOutputs.goods, 0);
+  assert.equal(placement.ledger.totalOutputs.goods, 0);
+  assert.deepEqual(placement.ledger.lastInputs, { materials: 0, ore: 0, power: 0 });
   Engine.setFacilityOperational(state, facilityId, true);
   assert.equal(placement.operational, true);
   assert.throws(() => Engine.setFacilityOperational(state, facilityId, true), /already active/);
   Engine.advanceTurn(state);
   assert.equal(placement.ledger.status, "operating");
-  assert.ok(placement.ledger.lastOutputs.food > 0);
-  assert.ok(placement.ledger.totalOutputs.food > 0);
+  assert.ok(placement.ledger.lastOutputs.goods > 0);
+  assert.ok(placement.ledger.totalOutputs.goods > 0);
+  assert.ok(placement.ledger.lastInputs.materials > 0);
+  assert.ok(placement.ledger.lastInputs.ore > 0);
+  assert.ok(placement.ledger.lastInputs.power > 0);
   const restored = Engine.migrateSave(JSON.parse(Engine.exportSave(state)));
   assert.equal(restored.world.placedBuildings[0].operational, true);
   assert.deepEqual(restored.world.placedBuildings[0].ledger, placement.ledger);
