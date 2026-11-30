@@ -1432,7 +1432,7 @@ test("shipping routes reject unowned ports, invalid cargo and duplicate lanes", 
   Engine.upgradeHarbor(state, island.id);
   const route = Engine.createShippingRoute(state, island.id, "home", "materials");
   assert.throws(() => Engine.createShippingRoute(state, island.id, "home", "materials"), /already exists/);
-  assert.throws(() => Engine.createShippingRoute(state, island.id, "home", "credits"), /cannot be shipped/);
+  assert.throws(() => Engine.createShippingRoute(state, island.id, "home", "influence"), /cannot be shipped/);
   const invalid = JSON.parse(Engine.exportSave(state));
   invalid.world.shippingRoutes[0].inTransit = { amount: 11, remainingTurns: 1 };
   assert.throws(() => Engine.validateSave(invalid), /Shipping route data is invalid/);
@@ -2892,7 +2892,7 @@ test("placed home facilities record independent production only after named work
   const ledger = state.world.placedBuildings.find(item => Engine.facilityIdForPlacement(item) === facilityId).ledger;
   assert.equal(ledger.status, "operating"); assert.equal(ledger.lastTurn, state.turn);
   assert.equal(ledger.assignedWorkers, 4); assert.equal(ledger.activeWorkers, 4);
-  assert.ok(ledger.lastOutputs.food > 0); assert.equal(state.nation.population, population);
+  assert.ok(ledger.lastOutputs.food > 0); assert.equal(state.nation.population, Engine.nationalPopulationFor(state));
   const restored = Engine.migrateSave(JSON.parse(Engine.exportSave(state)));
   assert.deepEqual(restored.world.placedBuildings[0].ledger, ledger);
 });
@@ -2909,12 +2909,13 @@ test("remote facility output enters its island stockpile and is delivered throug
   resident.needs = { food: 90, energy: 90, safety: 90, belonging: 90 }; resident.mood = 90;
   Engine.assignCitizenEmployment(state, resident.id, facilityId);
   if (resident.destination) Engine.completeRemoteCitizenJourney(state, resident.id, resident.employment.workPoint);
-  const route = Engine.createShippingRoute(territory.id, "home", "ore"), population = state.nation.population;
+  const route = Engine.createShippingRoute(state, territory.id, "home", "ore"), population = state.nation.population;
   Engine.advanceTurn(state);
   assert.equal(placement.ledger.status, "operating"); assert.equal(placement.ledger.lastOutputs.ore, 2);
   assert.equal(route.inTransit.amount, 2); assert.equal(state.resources.ore, 0, "remote production must not bypass shipping");
   for (let turn = 0; turn < route.travelTurns; turn++) Engine.advanceTurn(state);
-  assert.equal(route.deliveredTotal, 2); assert.equal(state.resources.ore, 2); assert.equal(state.nation.population, population);
+  assert.equal(route.deliveredTotal, 2); assert.equal(state.resources.ore, 2); assert.equal(state.nation.population, Engine.nationalPopulationFor(state));
+  assert.ok(state.nation.population >= population, "shipping and facility activity must not create duplicate residents");
 });
 
 test("remote factories pause on local input shortages and consume inputs in proportion to active staffing", () => {
