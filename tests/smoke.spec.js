@@ -848,3 +848,35 @@ test('ground-level building inspector assigns named workers and persists workpla
   const unassigned = await page.evaluate(id => JSON.parse(localStorage.getItem('kingmaker_save_v1')).citizens.find(item => item.id === id).employment, setup.residentId);
   expect(unassigned).toBeNull();
 });
+
+
+test("ground-level facility inspector shows the independent production ledger after a staffed turn", async ({ page }) => {
+  test.setTimeout(90000);
+  const setup = await page.evaluate(() => {
+    const E = window.KingmakerEngine, state = E.createInitialState({ seed: 712045 });
+    state.resources.materials = 2000; state.resources.credits = 3000; state.resources.food = 1000;
+    const placement = E.placeWorldBuilding(state, "farm", { x: 7, z: 6, territoryId: "home" });
+    const facilityId = E.facilityIdForPlacement(placement);
+    for (const resident of state.citizens.slice(0, 4)) {
+      E.assignCitizenEmployment(state, resident.id, facilityId);
+      E.completeCitizenJourney(state, resident.id, resident.employment.workPoint);
+    }
+    localStorage.setItem("kingmaker_save_v1", E.exportSave(state));
+    return { facilityId };
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator('[data-tab="world3d"]').click();
+  await page.waitForFunction(() => !!window.KingmakerWorld3D?.inspectBuildingById, null, { timeout: 20000 });
+  expect(await page.evaluate(() => window.KingmakerWorld3D.enterGroundView("citizen-1"))).toBe(true);
+  expect(await page.evaluate(id => window.KingmakerWorld3D.inspectBuildingById(id), setup.facilityId)).toBe(true);
+  const inspector = page.locator("#world3d-ground-inspector");
+  await expect(inspector).toContainText("Workforce 4/4");
+  await page.locator("#advance-turn").click({ timeout: 60000 });
+  await expect(inspector).toContainText("Production · operating");
+  await expect(inspector).toContainText("Last output:");
+  const ledger = await page.evaluate(id => {
+    const save = JSON.parse(localStorage.getItem("kingmaker_save_v1"));
+    return save.world.placedBuildings.find(item => window.KingmakerEngine.facilityIdForPlacement(item) === id).ledger;
+  }, setup.facilityId);
+  expect(ledger.status).toBe("operating"); expect(ledger.lastOutputs.food).toBeGreaterThan(0);
+});

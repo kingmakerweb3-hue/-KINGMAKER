@@ -5,7 +5,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  const SAVE_VERSION = 20;
+  const SAVE_VERSION = 21;
   const CREATOR_EFFECTS = {
     "City Design": { label: "+25 population capacity", capacity: 25 },
     Building: { label: "+2 materials per turn", production: { materials: 2 } },
@@ -35,7 +35,7 @@
     "Rare crystals": { science: 2 }
   });
   const RESOURCE_SITE_TYPES = Object.freeze(Object.keys(RESOURCE_SITE_OUTPUT));
-  const SHIPPING_RESOURCES = Object.freeze(["food", "materials", "ore", "power", "science"]);
+  const SHIPPING_RESOURCES = Object.freeze(["food", "materials", "ore", "goods", "credits", "power", "science"]);
   const INTERNATIONAL_TRADE_RESOURCES = Object.freeze(["food", "materials", "ore", "power"]);
   const INTERNATIONAL_TRADE_TARIFFS = Object.freeze([0, 5, 10, 15, 20]);
   const STOCKPILE_LIMIT = 500;
@@ -629,7 +629,7 @@
     if (!Array.isArray(normalized.world.placedBuildings)) normalized.world.placedBuildings = [];
     if (!Array.isArray(normalized.world.placedRoads)) normalized.world.placedRoads = [];
     if (!Array.isArray(normalized.world.placedDistricts)) normalized.world.placedDistricts = [];
-    normalized.world.placedBuildings.forEach(item => { if (item && item.territoryId === undefined) item.territoryId = "home"; });
+    normalized.world.placedBuildings.forEach(item => { if (item && item.territoryId === undefined) item.territoryId = "home"; if (item && item.ledger === undefined) item.ledger = createFacilityLedger(); });
     normalized.world.placedRoads.forEach(item => { if (item && item.territoryId === undefined) item.territoryId = "home"; });
     normalized.world.placedDistricts.forEach(item => { if (item && item.territoryId === undefined) item.territoryId = "home"; });
     const needsTerritoryMigration = normalized.world.territories === undefined;
@@ -646,6 +646,9 @@
       if (!territory || typeof territory !== "object") continue;
       if (territory.harborLevel === undefined) territory.harborLevel = territory.id === "home" ? 1 : 0;
       if (territory.stockpile === undefined) territory.stockpile = createStockpile();
+      else if (territory.stockpile && typeof territory.stockpile === "object" && !Array.isArray(territory.stockpile)) {
+        for (const resource of SHIPPING_RESOURCES) if (territory.stockpile[resource] === undefined) territory.stockpile[resource] = 0;
+      }
       if (territory.garrison === undefined) {
         const defaultUnits = territory.id === "home" ? 2 : territory.owner === "unclaimed" ? 0 : territory.owner === "ironmarch" ? 3 : 1;
         territory.garrison = Math.min(defaultUnits, garrisonCapacity(territory));
@@ -693,6 +696,7 @@
         new Set(normalized.world.processedEventIds).size !== normalized.world.processedEventIds.length ||
         normalized.world.processedEventIds.some(id => typeof id !== "string" || id.length > 64)) throw new Error("World event state is invalid.");
     if (normalized.world.placedBuildings.length > 10000 || normalized.world.placedBuildings.some(p => !p || !BUILDINGS[p.type] || !Number.isFinite(p.x) || !Number.isFinite(p.z) || Math.abs(p.x) > 30 || Math.abs(p.z) > 30 || typeof p.territoryId !== "string")) throw new Error("Building placement data is invalid.");
+    if (normalized.world.placedBuildings.some(p => !validFacilityLedger(p.ledger, p.type, normalized.turn))) throw new Error("Facility production ledger data is invalid.");
     if (normalized.world.placedRoads.length > 10000 || normalized.world.placedRoads.some(r => !r || !r.from || !r.to || ![r.from.x,r.from.z,r.to.x,r.to.z].every(Number.isFinite) || [r.from.x,r.from.z,r.to.x,r.to.z].some(n => Math.abs(n)>30) || Math.hypot(r.to.x-r.from.x,r.to.z-r.from.z)<1 || typeof r.territoryId !== "string")) throw new Error("Road placement data is invalid.");
     const districtTypes = ["residential", "commercial", "industrial", "agricultural"];
     if (normalized.world.placedDistricts.length > 1000 || normalized.world.placedDistricts.some(d => !d || !districtTypes.includes(d.type) || !Number.isFinite(d.x) || !Number.isFinite(d.z) || Math.abs(d.x) > 30 || Math.abs(d.z) > 30 || !Number.isFinite(d.radius) || d.radius < 1.5 || d.radius > 3.5 || typeof d.territoryId !== "string")) throw new Error("District placement data is invalid.");
@@ -959,7 +963,7 @@
 
   function migrateSave(input) {
     if (input && input.schemaVersion === SAVE_VERSION) return validateSave(input);
-    if (input && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].includes(input.schemaVersion)) {
+    if (input && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].includes(input.schemaVersion)) {
       const state = copy(input);
       state.campaign = state.campaign || { id: "founding", completedObjectives: [], status: "active" };
       if (!CAMPAIGNS[state.campaign.id]) state.campaign.id = "founding";
@@ -1226,6 +1230,36 @@
   }
   const JOBS_PER_LEVEL = { farm: 4, mine: 5, workshop: 5, factory: 8, transport: 4, market: 3, academy: 4, power: 4, housing: 1 };
   const JOBS_PER_DISTRICT = { residential: 1, commercial: 3, industrial: 5, agricultural: 4 };
+  const FACILITY_LEDGER_OUTPUT_KEYS = Object.freeze([...RESOURCE_KEYS, "capacity", "logistics"]);
+  const FACILITY_LEDGER_INPUT_KEYS = Object.freeze(["materials", "ore", "power"]);
+  const FACILITY_LEDGER_STATUSES = Object.freeze(["idle", "commuting", "inactive", "shortage", "storage-full", "operating"]);
+  function emptyFacilityAmounts(keys) { return Object.fromEntries(keys.map(key => [key, 0])); }
+  function createFacilityLedger() {
+    return {
+      lastTurn: 0, status: "idle", reason: "Awaiting assigned workers.",
+      assignedWorkers: 0, activeWorkers: 0, staffingPercent: 0,
+      lastInputs: emptyFacilityAmounts(FACILITY_LEDGER_INPUT_KEYS),
+      lastOutputs: emptyFacilityAmounts(FACILITY_LEDGER_OUTPUT_KEYS),
+      totalInputs: emptyFacilityAmounts(FACILITY_LEDGER_INPUT_KEYS),
+      totalOutputs: emptyFacilityAmounts(FACILITY_LEDGER_OUTPUT_KEYS)
+    };
+  }
+  function validFacilityLedger(ledger, type, turn) {
+    const validAmounts = (record, keys) => !!record && typeof record === "object" && !Array.isArray(record) &&
+      Object.keys(record).every(key => keys.includes(key)) &&
+      keys.every(key => Number.isInteger(record[key]) && record[key] >= 0 && record[key] <= RESOURCE_LIMIT);
+    return !!ledger && typeof ledger === "object" && !Array.isArray(ledger) &&
+      Number.isInteger(ledger.lastTurn) && ledger.lastTurn >= 0 && ledger.lastTurn <= turn &&
+      FACILITY_LEDGER_STATUSES.includes(ledger.status) &&
+      typeof ledger.reason === "string" && ledger.reason.length <= 160 &&
+      Number.isInteger(ledger.assignedWorkers) && ledger.assignedWorkers >= 0 && ledger.assignedWorkers <= JOBS_PER_LEVEL[type] &&
+      Number.isInteger(ledger.activeWorkers) && ledger.activeWorkers >= 0 && ledger.activeWorkers <= ledger.assignedWorkers &&
+      Number.isInteger(ledger.staffingPercent) && ledger.staffingPercent >= 0 && ledger.staffingPercent <= 100 &&
+      validAmounts(ledger.lastInputs, FACILITY_LEDGER_INPUT_KEYS) &&
+      validAmounts(ledger.lastOutputs, FACILITY_LEDGER_OUTPUT_KEYS) &&
+      validAmounts(ledger.totalInputs, FACILITY_LEDGER_INPUT_KEYS) &&
+      validAmounts(ledger.totalOutputs, FACILITY_LEDGER_OUTPUT_KEYS);
+  }
   function facilityIdForPlacement(placement) {
     const type = placement?.type, territoryId = placement?.territoryId || "home";
     const x = Number(placement?.x), z = Number(placement?.z);
@@ -1272,6 +1306,7 @@
       const bonusPercent = Math.min(25, activeWorkers.length * 5);
       return { facilityId, type: placement.type, territoryId, x: placement.x, z: placement.z,
         capacity: JOBS_PER_LEVEL[placement.type], assigned: workers.length, active: activeWorkers.length, bonusPercent,
+        ledger: copy(placement.ledger || createFacilityLedger()),
         workers: workers.map(citizen => ({ id: citizen.id, name: citizen.name, role: citizen.role, activity: citizen.activity, active: activeWorkers.includes(citizen) })) };
     }).filter(Boolean);
     const productionBonusByType = {};
@@ -1282,6 +1317,112 @@
     }
     return { facilities, assignedWorkers: facilities.reduce((sum, facility) => sum + facility.assigned, 0),
       activeWorkers: facilities.reduce((sum, facility) => sum + facility.active, 0), productionBonusByType };
+  }
+  function unplacedBuildingLevels(state) {
+    const levels = Object.fromEntries(Object.keys(BUILDINGS).map(type => [type, safeInt(state.buildings?.[type], 0, 10_000)]));
+    for (const placement of state.world?.placedBuildings || []) {
+      if (Object.hasOwn(levels, placement?.type)) levels[placement.type] = Math.max(0, levels[placement.type] - 1);
+    }
+    return levels;
+  }
+  function facilityProductionPlan(state, homeInventory, commit = false, employment = null) {
+    const production = { food: 0, materials: 0, ore: 0, goods: 0, credits: 0, science: 0, power: 0, capacity: 0, logistics: 0 };
+    const inputs = emptyFacilityAmounts(FACILITY_LEDGER_INPUT_KEYS), regional = {};
+    const territories = new Map((state.world?.territories || []).map(territory => [territory.id, territory]));
+    const workforce = employment || employmentSnapshot(state);
+    const workforceById = new Map(workforce.facilities.map(item => [item.facilityId, item]));
+    const inventoryByTerritory = new Map();
+    for (const territory of territories.values()) inventoryByTerritory.set(territory.id,
+      territory.id === "home" ? homeInventory : commit ? territory.stockpile : { ...(territory.stockpile || createStockpile()) });
+    const region = territoryId => {
+      if (!regional[territoryId]) regional[territoryId] = { production: { ...production }, consumption: emptyFacilityAmounts(FACILITY_LEDGER_INPUT_KEYS) };
+      return regional[territoryId];
+    };
+    const entries = (state.world?.placedBuildings || []).map((placement, index) => ({ placement, index }))
+      .sort((a, b) => Number(a.placement.type === "factory") - Number(b.placement.type === "factory") || a.index - b.index);
+    const facilities = [];
+    for (const { placement } of entries) {
+      const facilityId = facilityIdForPlacement(placement), territoryId = placement.territoryId || "home";
+      const territory = territories.get(territoryId), summary = workforceById.get(facilityId);
+      const assigned = summary?.assigned || 0, active = summary?.active || 0, capacity = JOBS_PER_LEVEL[placement.type];
+      const ledger = placement.ledger || createFacilityLedger();
+      const lastInputs = emptyFacilityAmounts(FACILITY_LEDGER_INPUT_KEYS), lastOutputs = emptyFacilityAmounts(FACILITY_LEDGER_OUTPUT_KEYS);
+      let status = "inactive", reason = "Island is not controlled by your nation.", staffing = 0;
+      const inventory = inventoryByTerritory.get(territoryId);
+      if (territory?.owner === "player" && inventory) {
+        const passive = placement.type === "housing";
+        staffing = passive ? 1 : active / capacity;
+        if (!passive && assigned === 0) {
+          status = "idle"; reason = "No residents are assigned to this facility.";
+        } else if (!passive && active === 0) {
+          status = "commuting"; reason = "Assigned residents have not reached the workplace or are unavailable.";
+        } else {
+          const definition = BUILDINGS[placement.type], multiplier = 1 + (summary?.bonusPercent || 0) / 100;
+          const desired = {};
+          for (const [resource, rate] of Object.entries(definition.production)) desired[resource] = Math.floor(rate * factorFor(placement.type, state.technologies) * staffing * multiplier);
+          let storageBlocked = false;
+          const outputAmounts = {};
+          for (const [resource, amount] of Object.entries(desired)) {
+            let deliverable = amount;
+            if (territoryId === "home" && RESOURCE_KEYS.includes(resource)) {
+              const room = Math.max(0, RESOURCE_LIMIT - (inventory[resource] || 0));
+              if (placement.type === "factory" && room < amount) storageBlocked = true;
+              deliverable = Math.min(amount, room);
+            } else if (territoryId !== "home" && SHIPPING_RESOURCES.includes(resource)) {
+              const room = Math.max(0, STOCKPILE_LIMIT - (inventory[resource] || 0));
+              if (placement.type === "factory" && room < amount) storageBlocked = true;
+              deliverable = Math.min(amount, room);
+            }
+            outputAmounts[resource] = deliverable;
+          }
+          if (storageBlocked || (Object.values(desired).some(amount => amount > 0) && Object.values(outputAmounts).every(amount => amount === 0))) {
+            status = "storage-full"; reason = "Local storage cannot accept this facility's output.";
+          } else {
+            const requiredInputs = Object.fromEntries(Object.entries(definition.inputs || {}).map(([resource, rate]) => [resource, Math.ceil(rate * staffing)]));
+            const missing = Object.entries(requiredInputs).filter(([resource, amount]) => (inventory[resource] || 0) < amount);
+            if (missing.length) {
+              status = "shortage"; reason = "Needs " + missing.map(([resource, amount]) => amount + " " + resource).join(", ") + ".";
+            } else {
+              for (const [resource, amount] of Object.entries(requiredInputs)) {
+                inventory[resource] = Math.max(0, (inventory[resource] || 0) - amount);
+                lastInputs[resource] = amount;
+                if (territoryId === "home") inputs[resource] += amount;
+                else region(territoryId).consumption[resource] += amount;
+              }
+              for (const [resource, amount] of Object.entries(outputAmounts)) {
+                if (amount <= 0) continue;
+                lastOutputs[resource] = amount;
+                if (territoryId === "home") {
+                  production[resource] += amount;
+                  if (RESOURCE_KEYS.includes(resource)) inventory[resource] = Math.min(RESOURCE_LIMIT, (inventory[resource] || 0) + amount);
+                } else if (SHIPPING_RESOURCES.includes(resource)) {
+                  inventory[resource] = Math.min(STOCKPILE_LIMIT, (inventory[resource] || 0) + amount);
+                  region(territoryId).production[resource] += amount;
+                } else {
+                  production[resource] += amount;
+                  region(territoryId).production[resource] += amount;
+                }
+              }
+              status = "operating";
+              reason = passive ? "Housing capacity is available without a dedicated worker."
+                : active + "/" + capacity + " workers active; facility production recorded.";
+            }
+          }
+        }
+      }
+      if (commit) {
+        ledger.lastTurn = state.turn; ledger.status = status; ledger.reason = reason.slice(0, 160);
+        ledger.assignedWorkers = assigned; ledger.activeWorkers = active; ledger.staffingPercent = Math.round(staffing * 100);
+        ledger.lastInputs = lastInputs; ledger.lastOutputs = lastOutputs;
+        for (const key of FACILITY_LEDGER_INPUT_KEYS) ledger.totalInputs[key] = safeInt(ledger.totalInputs[key] + lastInputs[key]);
+        for (const key of FACILITY_LEDGER_OUTPUT_KEYS) ledger.totalOutputs[key] = safeInt(ledger.totalOutputs[key] + lastOutputs[key]);
+        placement.ledger = ledger;
+      }
+      facilities.push({ facilityId, type: placement.type, territoryId, assigned, active, capacity,
+        bonusPercent: summary?.bonusPercent || 0, status, reason, plannedInputs: lastInputs, plannedOutputs: lastOutputs,
+        ledger: copy(commit ? ledger : placement.ledger || createFacilityLedger()) });
+    }
+    return { production, inputs, regional, facilities };
   }
   function assignCitizenEmployment(state, citizenId, facilityId) {
     if (!state || state.status !== "playing") throw new Error("Workplace assignments are unavailable after a campaign ends.");
@@ -1509,7 +1650,7 @@
     );
     if (occupied) throw new Error("Choose a clear building site.");
     build(state, type);
-    state.world.placedBuildings.push({ type, x: Number(x.toFixed(2)), z: Number(z.toFixed(2)), territoryId: territory.id });
+    state.world.placedBuildings.push({ type, x: Number(x.toFixed(2)), z: Number(z.toFixed(2)), territoryId: territory.id, ledger: createFacilityLedger() });
     territory.development = Math.min(100, territory.development + 1);
     return state.world.placedBuildings[state.world.placedBuildings.length - 1];
   }
@@ -2295,25 +2436,34 @@
     const employed = Math.min(homeJobs, civilianHomePopulation) + districts.employed + military.manpower;
     const staffing = homeJobs > 0 ? Math.min(1, civilianHomePopulation / homeJobs) : 1;
     const creator = creatorEffects(state);
-    const base = productionFor(state.buildings, state.technologies, employment.productionBonusByType);
+    const unplaced = unplacedBuildingLevels(state);
+    const base = productionFor(unplaced, state.technologies);
     const renewablePower = worldEventActiveThisTurn(state, "energy_crisis") ? 0 : RENEWABLE_POWER_OUTPUT.wind + RENEWABLE_POWER_OUTPUT.solar;
     const industry = industrialOutput({ ...state.resources,
       materials: clamp(state.resources.materials + Math.floor(base.materials * staffing), 0, RESOURCE_LIMIT),
       ore: clamp(state.resources.ore + Math.floor(base.ore * staffing), 0, RESOURCE_LIMIT),
       power: clamp(state.resources.power + Math.floor(base.power * staffing) + renewablePower, 0, RESOURCE_LIMIT)
-    }, state.buildings, state.technologies, civilianHomePopulation, homeJobs, employment.productionBonusByType);
+    }, unplaced, state.technologies, civilianHomePopulation, homeJobs);
     industry.production.power += renewablePower;
+    const siteOutput = resourceSiteEffects(state);
+    for (const [resource, amount] of Object.entries(siteOutput)) industry.production[resource] += amount;
+    const homeInventory = { ...state.resources };
+    for (const resource of RESOURCE_KEYS) homeInventory[resource] = clamp((homeInventory[resource] || 0) + (industry.production[resource] || 0), 0, RESOURCE_LIMIT);
+    for (const [resource, amount] of Object.entries(industry.inputs)) homeInventory[resource] = Math.max(0, (homeInventory[resource] || 0) - amount);
+    const facilityPlan = facilityProductionPlan(state, homeInventory, false, employment);
+    for (const [resource, amount] of Object.entries(facilityPlan.production)) industry.production[resource] += amount;
+    for (const [resource, amount] of Object.entries(facilityPlan.inputs)) industry.inputs[resource] += amount;
     for (const [resource, amount] of Object.entries(creator.production)) industry.production[resource] += amount;
     for (const [resource, amount] of Object.entries(districts.production)) industry.production[resource] += amount;
     const roads = roadEffects(state);
     industry.production.logistics += roads.logistics;
     for (const [resource, amount] of Object.entries(roads.production)) industry.production[resource] += amount;
-    for (const [resource, amount] of Object.entries(resourceSiteEffects(state))) industry.production[resource] += amount;
     const shipping = shippingEffects(state);
     industry.production.logistics += shipping.activeRoutes;
     const territories = territoryEffects(state);
     industry.production.credits += territories.credits;
     return { population, production: industry.production, territoryInfluence: territories.influence, shipping, military, employment,
+      facilities: facilityPlan.facilities, regionalProduction: facilityPlan.regional,
       consumption: { food: Math.ceil(population / (12 + Math.min(8, industry.production.logistics))), ...industry.inputs },
       workforce: jobs, employed, requiredJobs: Math.ceil(population / 10), activeFactories: industry.activeFactories };
   }
@@ -2913,7 +3063,8 @@
     const homeTerritory = state.world.territories.find(territory => territory.id === "home");
     const homePopulation = homeTerritory?.population ?? state.nation.population;
     const civilianHomePopulation = Math.max(0, homePopulation - (homeTerritory?.garrison || 0) * GARRISON_MANPOWER_PER_UNIT);
-    const baseOutput = productionFor(state.buildings, state.technologies, employment.productionBonusByType);
+    const unplaced = unplacedBuildingLevels(state);
+    const baseOutput = productionFor(unplaced, state.technologies);
     const homeJobs = workforceFor(state.buildings);
     const jobs = homeJobs + districts.workforce + military.manpower;
     const employed = Math.min(homeJobs, civilianHomePopulation) + districts.employed + military.manpower;
@@ -2923,15 +3074,25 @@
       materials: clamp(state.resources.materials + Math.floor(baseOutput.materials * staffing), 0, RESOURCE_LIMIT),
       ore: clamp(state.resources.ore + Math.floor(baseOutput.ore * staffing), 0, RESOURCE_LIMIT),
       power: clamp(state.resources.power + Math.floor(baseOutput.power * staffing) + renewablePower, 0, RESOURCE_LIMIT)
-    }, state.buildings, state.technologies, civilianHomePopulation, homeJobs, employment.productionBonusByType);
+    }, unplaced, state.technologies, civilianHomePopulation, homeJobs);
+    const roads = roadEffects(state);
+    const resourceSites = resourceSiteEffects(state, true);
+    const homeInventory = { ...state.resources };
+    for (const resource of RESOURCE_KEYS) {
+      homeInventory[resource] = clamp((homeInventory[resource] || 0) + (industry.production[resource] || 0) +
+        (resourceSites[resource] || 0) + (resource === "power" ? renewablePower : 0), 0, RESOURCE_LIMIT);
+    }
+    for (const [resource, amount] of Object.entries(industry.inputs)) homeInventory[resource] = Math.max(0, (homeInventory[resource] || 0) - amount);
+    const facilityPlan = facilityProductionPlan(state, homeInventory, true, employment);
     const output = industry.production;
     output.power += renewablePower;
     for (const [resource, amount] of Object.entries(creator.production)) output[resource] += amount;
     for (const [resource, amount] of Object.entries(districts.production)) output[resource] += amount;
-    const roads = roadEffects(state);
     output.logistics += roads.logistics;
     for (const [resource, amount] of Object.entries(roads.production)) output[resource] += amount;
-    for (const [resource, amount] of Object.entries(resourceSiteEffects(state, true))) output[resource] += amount;
+    for (const [resource, amount] of Object.entries(resourceSites)) output[resource] += amount;
+    for (const [resource, amount] of Object.entries(facilityPlan.production)) output[resource] += amount;
+    for (const [resource, amount] of Object.entries(facilityPlan.inputs)) industry.inputs[resource] = (industry.inputs[resource] || 0) + amount;
     processRivalResourceSites(state);
     const shipping = processShippingRoutes(state);
     for (const [resource, amount] of Object.entries(shipping.production)) output[resource] += amount;

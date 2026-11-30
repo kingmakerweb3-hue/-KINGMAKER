@@ -11,7 +11,7 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
   const passengerVessels=[];
   const windTurbineRotors=[];
   const solarTrackers=[];
-  let lastState=null,animationId=0,autoRotate=true,resizeObserver,clock,selectedBuilding=null,roadMode=false,roadStart=null,selectedDistrict=null,districtMode=false,exploreMode=false,selectedCitizenId=null,selectedCitizenTerritoryId=null,groundViewMode=false,groundViewCitizenId=null,groundViewTerritoryId=null,groundViewControlsState=null,groundResourceNodeId=null,groundBuildingSelection=null,raycaster,groundPlane,previewMarker,placementPointer=null,territorySignature="",shippingSignature="",passengerSignature="",navigationSignature="",remoteResidentSignature="",worldFitted=false,waypointGroup,lastAnimationTime=0;
+  let lastState=null,animationId=0,autoRotate=true,resizeObserver,clock,selectedBuilding=null,roadMode=false,roadStart=null,selectedDistrict=null,districtMode=false,exploreMode=false,selectedCitizenId=null,selectedCitizenTerritoryId=null,groundViewMode=false,groundViewCitizenId=null,groundViewTerritoryId=null,groundViewControlsState=null,groundResourceNodeId=null,groundBuildingSelection=null,raycaster,groundPlane,previewMarker,placementPointer=null,territorySignature="",shippingSignature="",passengerSignature="",navigationSignature="",remoteResidentSignature="",worldFitted=false,waypointGroup,lastAnimationTime=0,waterNormalFrame=0;
   const residentPathHistory=new Map();
   const COLORS={farm:0xc6a35d,mine:0x78838d,workshop:0x9c7652,factory:0x697b8e,transport:0x9b9b8b,market:0xc49b52,academy:0x8b80b8,power:0x75b9c9,housing:0xd6c5a3};
   const material=(color,roughness=.86)=>new THREE.MeshStandardMaterial({color,roughness});
@@ -882,13 +882,16 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
     const residents=[...(lastState.citizens||[]),...(lastState.world?.remoteCitizens||[])];
     const available=residents.filter(citizen=>(citizen.territoryId||"home")===territoryId&&!citizen.employment&&!citizen.destination&&!inTransit.has(citizen.id));
     const workers=(facility?.workers||[]).map(worker=>'<li><span><b>'+esc(worker.name)+'</b><small>'+esc(worker.role)+' · '+esc(worker.activity||(worker.active?"working":"inactive"))+'</small></span><button type="button" data-action="unassign-worker" data-id="'+esc(worker.id)+'">Unassign</button></li>').join("");
+    const ledger=facility?.ledger;
+    const formatAmounts=values=>Object.entries(values||{}).filter(([,amount])=>Number(amount)>0).map(([resource,amount])=>amount+" "+resource).join(", ")||"none";
+    const ledgerMarkup=ledger?'<section class="facility-ledger" data-facility-ledger="'+esc(facilityId)+'"><b>Production · '+esc(ledger.status.replace(/-/g," "))+'</b><small>Turn '+(ledger.lastTurn||"not yet simulated")+' · '+esc(ledger.reason)+'</small><small>Last output: '+esc(formatAmounts(ledger.lastOutputs))+'</small><small>Last inputs: '+esc(formatAmounts(ledger.lastInputs))+'</small></section>':"";
     let staffing="";
     if(facility){
       const options=available.map(citizen=>'<option value="'+esc(citizen.id)+'">'+esc(citizen.name)+' · '+esc(citizen.role)+'</option>').join("");
       const assign=lastState.status==="playing"&&territory?.owner==="player"&&facility.assigned<facility.capacity&&available.length
         ?'<div class="employment-controls"><label for="world3d-employment-resident">Available resident</label><select id="world3d-employment-resident" data-employment-resident>'+options+'</select><button type="button" data-action="assign-worker" data-facility-id="'+esc(facilityId)+'">Assign resident</button></div>'
         :'<small>'+(facility.assigned>=facility.capacity?"All workforce slots are filled.":available.length?"Workplace management is unavailable.":"No unassigned residents are currently available on this island.")+'</small>';
-      staffing='<section class="employment-panel"><div class="employment-summary"><b>Workforce '+facility.assigned+'/'+facility.capacity+'</b><span>+'+facility.bonusPercent+'% specialist efficiency</span></div><ul class="employment-workers">'+(workers||'<li><small>No named residents assigned yet.</small></li>')+'</ul>'+assign+'<small>Named agents represent existing residents; assignments do not add population or duplicate the national wage/food ledger.</small></section>';
+      staffing='<section class="employment-panel"><div class="employment-summary"><b>Workforce '+facility.assigned+'/'+facility.capacity+'</b><span>+'+facility.bonusPercent+'% specialist efficiency</span></div>'+ledgerMarkup+'<ul class="employment-workers">'+(workers||'<li><small>No named residents assigned yet.</small></li>')+'</ul>'+assign+'<small>Named agents represent existing residents; assignments do not add population or duplicate the national wage/food ledger.</small></section>';
     }else if(!facilityId){
       staffing='<small>Place a facility from the construction palette to manage named workers here. Starting structures without a saved placement remain in the national workforce simulation.</small>';
     }else{
@@ -1048,9 +1051,9 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
   }
   function resize(){if(!renderer||!host.clientWidth)return;const w=host.clientWidth,h=host.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
   function animate(){
-    animationId=requestAnimationFrame(animate);const t=clock.getElapsedTime(),rawDelta=Math.max(0,t-lastAnimationTime),delta=Math.min(.05,rawDelta),movementDelta=delta;lastAnimationTime=t;controls.update();
+    animationId=requestAnimationFrame(animate);const worldPanel=document.getElementById("panel-world3d");if(worldPanel?.hidden){lastAnimationTime=clock.getElapsedTime();return;}const t=clock.getElapsedTime(),rawDelta=Math.max(0,t-lastAnimationTime),delta=Math.min(.05,rawDelta),movementDelta=delta;lastAnimationTime=t;controls.update();
     const daylight=THREE.MathUtils.clamp(Math.sin(t*.035)*.5+.5,0,1),nightSky=new THREE.Color(0x101d35),daySky=new THREE.Color(0x9bb8c7);scene.background.lerpColors(nightSky,daySky,daylight);if(auroraMesh){auroraMesh.material.uniforms.uTime.value=t;auroraMesh.material.uniforms.uDaylight.value=daylight;}if(starField)starField.material.opacity=Math.pow(1-daylight,1.7)*.92;if(moonObject)moonObject.material.opacity=Math.pow(1-daylight,1.5)*.88;if(scene.fog)scene.fog.color.copy(scene.background);sunLight.intensity=.22+daylight*3.15;sunLight.position.set(Math.cos(t*.035)*25,Math.max(3,Math.sin(t*.035)*28),14);sunLight.color.setRGB(1,.72+daylight*.2,.52+daylight*.42);
-    if(waterMesh){const attr=waterMesh.geometry.attributes.position;for(let i=0;i<attr.count;i++){const x=waterPositions[i*3],z=waterPositions[i*3+2];attr.array[i*3+1]=waterPositions[i*3+1]+Math.sin(x*.32+t*.65)*.055+Math.cos(z*.27-t*.48)*.04;}attr.needsUpdate=true;waterMesh.geometry.computeVertexNormals();}
+    if(waterMesh){const attr=waterMesh.geometry.attributes.position;for(let i=0;i<attr.count;i++){const x=waterPositions[i*3],z=waterPositions[i*3+2];attr.array[i*3+1]=waterPositions[i*3+1]+Math.sin(x*.32+t*.65)*.055+Math.cos(z*.27-t*.48)*.04;}attr.needsUpdate=true;if((++waterNormalFrame%8)===0)waterMesh.geometry.computeVertexNormals();}
     cloudGroup.children.forEach((cloud,i)=>{cloud.position.x+=.0012+Math.sin(t*.025+i)*.0005;if(cloud.position.x>24)cloud.position.x=-24;});
     peopleGroup.children.forEach((p,i)=>{
       if(!p.visible)return;

@@ -243,3 +243,9 @@ button{min-height:40px}
 .employment-controls button,.employment-workers button{min-height:32px;padding:5px 9px;border:1px solid #5b7a83;border-radius:7px;background:#163244;color:#d8edf0;font-size:.72rem;font-weight:700}
 .employment-panel>small{color:#9fb4c2;font-size:.68rem;line-height:1.4}
 @media(max-width:640px){.employment-workers li{align-items:flex-start}.employment-controls button{width:100%;min-height:40px}.employment-summary{align-items:flex-start;flex-direction:column}}
+
+
+/* Per-facility production and local input ledger */
+.facility-ledger{display:grid;gap:4px;padding:8px 10px;border:1px solid rgba(113,181,153,.28);border-radius:8px;background:rgba(26,75,62,.16)}
+.facility-ledger b{color:#a9e6c7;font-size:.76rem;text-transform:capitalize}
+.facility-ledger small{color:#b7c9c8;font-size:.68rem;line-height:1.4;overflow-wrap:anywhere}

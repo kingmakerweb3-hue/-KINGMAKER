@@ -95,3 +95,8 @@ Claimed islands with operational harbors can be connected by one-way passenger f
 ## Remote island exploration
 
 The save stores deterministic named resident agents for outer islands, alongside the founding home-island citizens. Ferry manifests can move these agents between player-controlled ports without duplicating population. On islands controlled by the player, select a resident and assign a local exploration waypoint. Residents follow an island-centered, obstacle-aware route that respects generated terrain, placed buildings, fortifications and local roads. Arrival updates the saved location, activity and memory. These named agents are representative individuals; they do not add to territory or national population counts. Save schema 20 migrates schema 19 and older campaigns by generating stable resident records from the existing world seed and territory layout.
+
+
+## Independent facility economy
+
+Placed facilities now keep their own production ledger. Named workers must arrive and remain eligible before contributing output; factories consume local materials, ore and power, while remote facilities store goods and credits on their island for later shipment. Facility inputs, outputs, staffing and shortages persist with the campaign save.
