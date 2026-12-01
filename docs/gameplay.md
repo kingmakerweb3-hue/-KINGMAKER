@@ -191,3 +191,10 @@ Facility ledgers, manual operating states and production priorities are saved in
 ## Facility production priorities
 
 Each placed facility can be set to low, normal or high priority in its ground-level inspector. During a turn, facilities on the same island are scheduled by priority before the existing factory tie-break, so higher-priority facilities receive shared local inputs and available storage first. This is useful when a remote stockpile is scarce or several factories compete for the same materials, ore and power. Priority changes allocation order only: a facility still needs eligible workers and all required inputs, and no resource is created by raising priority. New facilities default to normal priority. The setting is saved and validated in schema 23; schema 22 and earlier saves migrate to normal priority.
+
+
+## Generated settlements and rival urban growth
+
+Each outer island receives a deterministic settlement profile derived from its persisted development value and current owner. Profiles range from hamlet to metropolis and include a visible building count, residential/specialist district mix, economic focus and capital marker. The Three.js scene renders a civic hall, homes, focus buildings and short connecting lanes aligned to the island's terrain. The territory inspector reports the generated settlement, tier and focus district. These structures are world-generation visuals, not independent production facilities; they do not create jobs, output or population.
+
+Rival city growth uses the existing territory development value rather than a second competing save record. On every fourth turn, a rival with at least 25 food, 40 stability, 45 materials and 70 credits may invest 45 materials and 70 credits in its least-developed controlled island, raising development by six. The AI records the investment in rival memory and the event history. This growth changes the deterministic settlement profile and rendered building count; it does not duplicate the rival's aggregate population or facility economy. Because the existing development field is reused, schema 23 saves remain compatible and no save migration is needed.
