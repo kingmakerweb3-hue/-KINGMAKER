@@ -167,6 +167,75 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
       }
     }
   }
+  function makeGeneratedSettlement(territory,parent){
+    const profile=window.KingmakerEngine?.settlementProfile?.(territory,lastState?.rivals||{});
+    if(!profile)return null;
+    const settlement=new THREE.Group();
+    settlement.userData.generatedSettlement=true;
+    settlement.userData.territoryId=territory.id;
+    settlement.userData.ownerId=territory.owner;
+    settlement.userData.tier=profile.tier;
+    settlement.userData.buildingCount=profile.buildingCount+1;
+    settlement.userData.capital=profile.capital;
+    const ownerColor=TERRITORY_COLORS[territory.owner]||0x8da0ad;
+    const focusColors={residential:0xcdbd9e,commercial:0xc9a86c,industrial:0x718493,agricultural:0x8aab68};
+    const hallX=territory.x+territory.radius*.08,hallZ=territory.z-territory.radius*.1;
+    const hallY=islandHeightAt(hallX,hallZ,territory);
+    const plaza=new THREE.Mesh(new THREE.CircleGeometry(Math.min(1.05,territory.radius*.2),28),material(0xb9ad91));
+    plaza.rotation.x=-Math.PI/2;plaza.position.set(hallX,hallY+.035,hallZ);settlement.add(plaza);
+    const addBuilding=(x,z,kind,index,central=false)=>{
+      const y=islandHeightAt(x,z,territory),building=new THREE.Group();
+      building.position.set(x,y,z);
+      const width=central?1.02:kind==="industrial"?.78:kind==="commercial"?.68:.58;
+      const depth=central?.92:kind==="industrial"?.72:.58;
+      const height=central?1.18:kind==="commercial"?.82+(index%2)*.12:kind==="industrial"?.62:.48+(index%3)*.07;
+      const wallColor=central?0xd7c8a7:(focusColors[kind]||focusColors.residential);
+      const body=new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),material(wallColor));
+      body.position.y=height/2;body.castShadow=true;building.add(body);
+      const roof=new THREE.Mesh(new THREE.ConeGeometry(Math.max(width,depth)*.78,central?.42:.25,4),material(central?ownerColor:0x46596a));
+      roof.position.y=height+(central?.2:.12);roof.rotation.y=Math.PI/4;roof.castShadow=true;building.add(roof);
+      if(kind==="industrial"){
+        const chimney=new THREE.Mesh(new THREE.CylinderGeometry(.07,.09,.58,7),material(0x59636b));
+        chimney.position.set(width*.28,height+.27,0);building.add(chimney);
+      }else if(kind==="agricultural"){
+        for(let row=0;row<3;row++){
+          const crop=new THREE.Mesh(new THREE.BoxGeometry(.38,.035,.07),material(0x668f4e));
+          crop.position.set(-.28+row*.22,.06,depth*.62);building.add(crop);
+        }
+      }else if(kind==="commercial"){
+        const awning=new THREE.Mesh(new THREE.BoxGeometry(width*.9,.12,depth*.18),material(ownerColor));
+        awning.position.set(0,height*.58,depth*.56);building.add(awning);
+      }
+      building.userData.generatedSettlementBuilding=true;
+      building.userData.territoryId=territory.id;
+      building.userData.ownerId=territory.owner;
+      building.userData.buildingType=kind;
+      settlement.add(building);
+    };
+    addBuilding(hallX,hallZ,"civic",0,true);
+    if(profile.capital){
+      const spire=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,1.35,7),material(ownerColor));
+      spire.position.set(hallX,hallY+1.65,hallZ);settlement.add(spire);
+      const crown=new THREE.Mesh(new THREE.ConeGeometry(.25,.42,6),material(0xd8bd78));
+      crown.position.set(hallX,hallY+2.52,hallZ);settlement.add(crown);
+    }
+    for(let index=0;index<profile.buildingCount;index++){
+      const angle=(territory.phase||0)+index*2.399963229728653;
+      const ring=territory.radius*(.34+(index%3)*.085);
+      const x=territory.x+Math.cos(angle)*ring,z=territory.z+Math.sin(angle)*ring;
+      const kind=index%3===0?profile.focusDistrict:"residential";
+      addBuilding(x,z,kind,index);
+      if(index%2===0){
+        const curve=new THREE.LineCurve3(
+          new THREE.Vector3(hallX,hallY+.055,hallZ),
+          new THREE.Vector3(x,islandHeightAt(x,z,territory)+.055,z)
+        );
+        settlement.add(new THREE.Mesh(new THREE.TubeGeometry(curve,12,.045,5,false),material(0xb9ad91)));
+      }
+    }
+    parent.add(settlement);
+    return profile;
+  }
   function makeTerritoryIsland(territory){
     const group=new THREE.Group();group.userData.territoryId=territory.id;
     const n=48,extent=territory.radius+1.05,verts=[],indices=[],colors=[];
@@ -206,12 +275,14 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
       if(territory.harborLevel>=3){const beacon=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),new THREE.MeshStandardMaterial({color:0x8be1d8,emissive:0x43bdb3,emissiveIntensity:1.3}));beacon.position.set(0,1.3,1.25);harbor.add(beacon);}
       group.add(harbor);
     }
+    const settlement=makeGeneratedSettlement(territory,group);
+    if(settlement)group.userData.settlement={...settlement,renderedBuildingCount:settlement.buildingCount+1};
     makeMilitaryInstallation(territory,group);
     territoryGroup.add(group);
   }
   function syncTerritories(territories){
     if(!territoryGroup||!Array.isArray(territories))return;
-    const signature=territories.map(t=>[t.id,t.owner,t.x,t.z,t.radius,t.phase,t.harborLevel,t.garrison||0,t.fortificationLevel||0].join(":")).join("|");
+    const signature=territories.map(t=>[t.id,t.owner,t.x,t.z,t.radius,t.phase,t.harborLevel,t.garrison||0,t.fortificationLevel||0,t.development||0,lastState?.rivals?.[t.owner]?.economicPriority||""].join(":")).join("|");
     if(signature===territorySignature)return;
     clearGroup(territoryGroup);territorySignature=signature;
     territories.filter(t=>t.id!=="home").forEach(makeTerritoryIsland);
@@ -1116,6 +1187,10 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
     solarTrackers.forEach(({rack,phase})=>{rack.rotation.z=Math.sin(t*.025+phase)*.018;});
     renderer.render(scene,camera);
   }
+  function inspectGeneratedSettlements(){
+    return (territoryGroup?.children||[]).filter(group=>group.userData.generatedSettlement||group.userData.settlement)
+      .map(group=>({...group.userData.settlement,territoryId:group.userData.territoryId}));
+  }
   function update(state){
     if(!state)return;lastState=state;
     if(groundViewMode){const explorer=(state.citizens||[]).find(item=>item.id===groundViewCitizenId)||(state.world?.remoteCitizens||[]).find(item=>item.id===groundViewCitizenId),territory=(state.world?.territories||[]).find(item=>item.id===groundViewTerritoryId),inTransit=(state.world?.passengerRoutes||[]).some(route=>(route.inTransit?.citizenIds||[]).includes(groundViewCitizenId));if(!explorer||!territory||territory.owner!=="player"||inTransit||(explorer.territoryId||"home")!==groundViewTerritoryId)exitGroundView();}
@@ -1161,6 +1236,6 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
   document.addEventListener("visibilitychange",handleVisibilityChange);
   function dispose(){cancelAnimationFrame(animationId);animationId=0;window.removeEventListener("keydown",handleGroundViewKeydown);document.removeEventListener("visibilitychange",handleVisibilityChange);resizeObserver?.disconnect();renderer?.dispose();controls?.dispose();}
   window.addEventListener("pagehide",dispose,{once:true});
-  try{createScene();window.KingmakerWorld3D={update,resume,selectBuilding,setCitizenWaypointMode,cancelCitizenWaypointMode,commitCitizenWaypoint,enterGroundView,exitGroundView,moveGroundView,getGroundViewState,inspectCitizenById,inspectCitizenPath,inspectRemoteResidents,inspectRemoteResidentById,inspectRemoteResidentPath,inspectPassengerFerries,inspectResourceById,inspectBuildingById};window.dispatchEvent(new Event("kingmaker:world3d-ready"));if(lastState)update(lastState);}
+  try{createScene();window.KingmakerWorld3D={update,resume,selectBuilding,setCitizenWaypointMode,cancelCitizenWaypointMode,commitCitizenWaypoint,enterGroundView,exitGroundView,moveGroundView,getGroundViewState,inspectCitizenById,inspectCitizenPath,inspectRemoteResidents,inspectRemoteResidentById,inspectRemoteResidentPath,inspectPassengerFerries,inspectResourceById,inspectBuildingById,inspectGeneratedSettlements};window.dispatchEvent(new Event("kingmaker:world3d-ready"));if(lastState)update(lastState);}
   catch(error){host.innerHTML='<div class="world3d-loading">3D world could not initialize. Try a browser with WebGL enabled.</div>';const status=document.getElementById("world3d-status");if(status)status.textContent="3D ENGINE UNAVAILABLE";console.error("KINGMAKER 3D:",error);}
 })();
