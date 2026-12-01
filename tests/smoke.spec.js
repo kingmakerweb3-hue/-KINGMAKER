@@ -1008,5 +1008,6 @@ test('generated settlements render on outer islands and grow with rival developm
   )).toBe(8);
   const updated = await page.evaluate(id => window.KingmakerWorld3D.inspectGeneratedSettlements().find(item => item.territoryId === id), growth.territoryId);
   expect(updated.tier).toBe(growth.after.tier);
-  expect(updated.buildingCount).toBe(growth.after.buildingCount + 1);
+  expect(updated.buildingCount).toBe(growth.after.buildingCount);
+  expect(updated.renderedBuildingCount).toBe(growth.after.buildingCount + 1);
 });
