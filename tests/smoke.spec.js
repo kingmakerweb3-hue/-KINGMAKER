@@ -965,3 +965,48 @@ test('facility production priority can be changed from the mobile inspector and 
   expect(await page.evaluate(id => window.KingmakerWorld3D.inspectBuildingById(id), setup.facilityId)).toBe(true);
   await expect(page.locator('#world3d-ground-inspector [data-facility-priority]')).toHaveValue('2');
 });
+
+test('generated settlements render on outer islands and grow with rival development', async ({ page }) => {
+  await page.locator('[data-tab="world3d"]').click();
+  await expect.poll(async () => page.evaluate(() =>
+    window.KingmakerWorld3D?.inspectGeneratedSettlements?.().length || 0
+  )).toBe(8);
+  const initial = await page.evaluate(() => window.KingmakerWorld3D.inspectGeneratedSettlements());
+  expect(initial).toHaveLength(8);
+  expect(initial.filter(item => !['player', 'unclaimed'].includes(item.ownerId))).toHaveLength(6);
+  expect(initial.every(item => item.renderedBuildingCount >= 3)).toBe(true);
+  const capital = initial.find(item => item.ownerId === 'aurelia');
+  expect(capital.capital).toBe(true);
+  await page.evaluate(id => window.dispatchEvent(new CustomEvent('kingmaker:inspect-territory', { detail: { id } })), capital.territoryId);
+  await expect(page.locator('#world3d-territory-inspector')).toContainText('Generated settlement');
+  await expect(page.locator('#world3d-territory-inspector')).toContainText(capital.tier);
+
+  const growth = await page.evaluate(() => {
+    const engine = window.KingmakerEngine;
+    const state = engine.createInitialState({ seed: 2403 });
+    const rival = state.rivals.aurelia;
+    const territory = state.world.territories.find(item => item.owner === rival.id);
+    territory.harborLevel = 1;
+    territory.development = 35;
+    state.world.resourceNodes.filter(item => item.territoryId === territory.id).forEach(node => {
+      node.quantity = 0; node.depleted = true; node.operational = false; node.operatedSinceTurn = null;
+    });
+    state.turn = 4;
+    rival.resources.materials = 500; rival.resources.credits = 500; rival.resources.food = 500; rival.stability = 80;
+    const before = engine.settlementProfile(territory, state.rivals);
+    const summary = engine.developRivalTerritories(state);
+    const after = engine.settlementProfile(territory, state.rivals);
+    localStorage.setItem('kingmaker_save_v1', engine.exportSave(state));
+    return { territoryId: territory.id, before, after, summary };
+  });
+  expect(growth.summary.settlementsExpanded).toBe(1);
+  expect(growth.after.buildingCount).toBe(growth.before.buildingCount + 1);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-tab="world3d"]').click();
+  await expect.poll(async () => page.evaluate(() =>
+    window.KingmakerWorld3D?.inspectGeneratedSettlements?.().length || 0
+  )).toBe(8);
+  const updated = await page.evaluate(id => window.KingmakerWorld3D.inspectGeneratedSettlements().find(item => item.territoryId === id), growth.territoryId);
+  expect(updated.tier).toBe(growth.after.tier);
+  expect(updated.buildingCount).toBe(growth.after.buildingCount + 1);
+});
