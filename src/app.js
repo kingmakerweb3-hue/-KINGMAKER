@@ -323,6 +323,13 @@
       territory.owner === "unclaimed" ? "Unclaimed" : (state.rivals[territory.owner]?.name || "Unknown nation");
     const deposits = (state.world?.resourceNodes || []).filter(node => node.territoryId === territory.id);
     const depositText = deposits.length ? deposits.map(node => esc(node.resource) + " · " + num(node.quantity) + " units" + (node.depleted ? " · depleted" : node.operational ? " · extracting" : " · undeveloped")).join(" / ") : "No mapped deposits";
+    const settlement = E.settlementProfile(territory, state.rivals);
+    const settlementPanel = settlement
+      ? '<div class="territory-infrastructure"><span><b>Generated settlement</b></span><span>' +
+        esc(settlement.tier) + (settlement.capital ? ' · national capital' : ' · local settlement') +
+        '</span><span>' + settlement.buildingCount + ' generated buildings</span><span>Focus: ' +
+        esc(settlement.focusDistrict) + ' · ' + settlement.districtCounts.residential + ' residential districts</span></div>'
+      : "";
     const incomingCounterattack = state.diplomacy.conflicts.find(conflict =>
       conflict.status === "active" && conflict.initiator === "rival" && conflict.targetTerritoryId === territory.id
     );
@@ -400,7 +407,7 @@
     const populationScope = territory.owner === "player"
       ? ' · National population: ' + num(state.nation.population)
       : territory.owner === "unclaimed" ? ' · Not yet in your national total' : ' · Rival national population';
-    panel.innerHTML = '<div class="world3d-territory-heading"><div><span class="eyebrow">SELECTED ISLAND</span><h3>' + esc(territory.name) + '</h3><p>' + esc(territory.biome) + ' · ' + num(territory.population) + ' local residents' + populationScope + ' · Development ' + territory.development + '/100</p></div><span class="tag">' + esc(owner) + '</span></div><p class="territory-deposits"><b>Mapped resources:</b> ' + depositText + '</p>' + counterattackNotice + action;
+    panel.innerHTML = '<div class="world3d-territory-heading"><div><span class="eyebrow">SELECTED ISLAND</span><h3>' + esc(territory.name) + '</h3><p>' + esc(territory.biome) + ' · ' + num(territory.population) + ' local residents' + populationScope + ' · Development ' + territory.development + '/100</p></div><span class="tag">' + esc(owner) + '</span></div><p class="territory-deposits"><b>Mapped resources:</b> ' + depositText + '</p>' + settlementPanel + counterattackNotice + action;
   }
   function render() {
     renderMetrics();renderMap();renderNation();renderMarket();renderDiplomacy();renderWorldEvents();renderResearch();renderCampaign();renderCreator();renderAdvice();renderDirectorIntelligence();renderDirectorCitizens();renderHistory();renderResourceInspector();renderTerritoryInspector();document.querySelectorAll("[data-world-build]").forEach(button=>{const id=button.dataset.worldBuild;const label=E.BUILDINGS[id]?.name||id;button.innerHTML=esc(label)+' <small>Lv '+(state.buildings[id]||0)+'</small>';});
