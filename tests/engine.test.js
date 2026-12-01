@@ -3082,3 +3082,51 @@ test("facility production priority allocates scarce island inputs predictably an
   invalid.world.placedBuildings[0].priority = 3;
   assert.throws(() => Engine.validateSave(invalid), /Facility priority is invalid/);
 });
+
+test("rival settlement growth spends rival resources and expands its generated city tier", () => {
+  const state = Engine.createInitialState({ seed: 2401 });
+  const rival = state.rivals.aurelia;
+  const territory = state.world.territories.find(item => item.owner === rival.id);
+  territory.harborLevel = 1;
+  territory.development = 35;
+  for (const node of state.world.resourceNodes.filter(item => item.territoryId === territory.id)) {
+    node.quantity = 0;
+    node.depleted = true;
+    node.operational = false;
+    node.operatedSinceTurn = null;
+  }
+  state.turn = 4;
+  rival.resources.materials = 500;
+  rival.resources.credits = 500;
+  rival.resources.food = 500;
+  rival.stability = 80;
+  const before = Engine.settlementProfile(territory, state.rivals);
+  assert.equal(before.tier, "Village");
+  assert.equal(before.capital, true);
+  const result = Engine.developRivalTerritories(state);
+  const after = Engine.settlementProfile(territory, state.rivals);
+  assert.equal(result.settlementsExpanded, 1);
+  assert.equal(territory.development, 41);
+  assert.equal(after.tier, "Town");
+  assert.equal(after.buildingCount, before.buildingCount + 1);
+  assert.equal(rival.resources.materials, 455);
+  assert.equal(rival.resources.credits, 430);
+  assert.ok(rival.memory.some(item => item.type === "settlement-development" || String(item.text || "").includes("settlement")));
+  const restored = Engine.migrateSave(JSON.parse(Engine.exportSave(state)));
+  assert.equal(restored.world.territories.find(item => item.id === territory.id).development, 41);
+  assert.deepEqual(Engine.settlementProfile(restored.world.territories.find(item => item.id === territory.id), restored.rivals), after);
+});
+
+test("settlement profiles are deterministic and distinguish unclaimed villages from rival capitals", () => {
+  const state = Engine.createInitialState({ seed: 2402 });
+  const rivalIsland = state.world.territories.find(item => item.owner === "northreach");
+  const unclaimed = state.world.territories.find(item => item.owner === "unclaimed");
+  const profile = Engine.settlementProfile(rivalIsland, state.rivals);
+  assert.deepEqual(Engine.settlementProfile(rivalIsland, state.rivals), profile);
+  assert.equal(profile.capital, true);
+  assert.equal(profile.focusDistrict, "industrial");
+  assert.ok(profile.buildingCount >= 2 && profile.buildingCount <= 10);
+  const village = Engine.settlementProfile(unclaimed, state.rivals);
+  assert.equal(village.capital, false);
+  assert.equal(village.ownerId, "unclaimed");
+});
