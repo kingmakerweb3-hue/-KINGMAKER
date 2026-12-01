@@ -224,6 +224,28 @@
       stockpile: createStockpile(), garrison: 2, fortificationLevel: 0, phase: 0, claimedTurn: 1
     }, ...outer];
   }
+  function settlementProfile(territory, rivals = {}) {
+    if (!territory || territory.id === "home") return null;
+    const development = Math.max(0, Math.min(100, Number.isFinite(territory.development) ? Math.floor(territory.development) : 0));
+    const level = development >= 85 ? 4 : development >= 65 ? 3 : development >= 40 ? 2 : development >= 22 ? 1 : 0;
+    const tier = ["Hamlet", "Village", "Town", "City", "Metropolis"][level];
+    const ownerId = typeof territory.owner === "string" ? territory.owner : "unclaimed";
+    const rival = rivals && typeof rivals === "object" ? rivals[ownerId] : null;
+    const priority = rival?.economicPriority;
+    const focusDistrict = priority === "commerce" ? "commercial"
+      : priority === "industry" || priority === "extraction" ? "industrial"
+      : priority === "agriculture" ? "agricultural"
+      : priority === "research" ? "commercial" : "residential";
+    const buildingCount = Math.max(2, Math.min(10, 2 + Math.floor(development / 12)));
+    const residential = Math.max(1, Math.ceil(buildingCount * 0.55));
+    const districtCounts = { residential, commercial: 0, industrial: 0, agricultural: 0 };
+    districtCounts[focusDistrict] += Math.max(0, buildingCount - residential);
+    return {
+      territoryId: territory.id, ownerId, development, level, tier, buildingCount,
+      focusDistrict, districtCounts,
+      capital: !!rival && territory.id === "isle-" + ownerId
+    };
+  }
   function remoteCitizenSpawnLocation(territory,index){const angle=(territory.phase||0)+index*2.399963229728653,radius=territory.radius*(.2+(index%3)*.12);return{x:Number((territory.x+Math.cos(angle)*radius).toFixed(3)),z:Number((territory.z+Math.sin(angle)*radius).toFixed(3))};}
   function validRemoteCitizenPoint(point,territory){if(!point||typeof point!=="object"||!Number.isFinite(point.x)||!Number.isFinite(point.z)||Math.abs(point.x)>30||Math.abs(point.z)>30)return false;return territory?.id==="home"?validCitizenPoint(point):!!territory&&Math.hypot(point.x-territory.x,point.z-territory.z)<=territory.radius*.82;}
   function createRemoteCitizens(seed,territories=[]){const roles=["farmer","builder","engineer","merchant","researcher","medic","courier","artisan"];return territories.filter(t=>t&&t.id!=="home").flatMap((territory,ti)=>{const count=Math.min(4,Math.ceil(Math.max(0,Number(territory.population)||0)/35));return Array.from({length:count},(_,index)=>{const hash=((seed>>>0)+Math.imul(ti+1,2654435761)+Math.imul(index+1,2246822519))>>>0;return{id:territory.id+"-resident-"+(index+1),name:territory.name+" Resident "+(index+1),role:roles[(ti+index)%roles.length],territoryId:territory.id,location:remoteCitizenSpawnLocation(territory,index),destination:null,activity:"walking",goal:"support the local community",employment:null,mood:62+(hash%30),needs:{food:70+(hash%20),energy:65+((hash>>>5)%25),safety:70+((hash>>>10)%25),belonging:60+((hash>>>15)%35)},memory:[{turn:1,text:"Settled into life on "+territory.name+"."}]};});});}
@@ -2280,7 +2302,7 @@
   }
   function developRivalTerritories(state) {
     const routes = state.world.shippingRoutes || (state.world.shippingRoutes = []);
-    const summary = { harborsBuilt: 0, extractionSitesOpened: 0, routesOpened: 0 };
+    const summary = { harborsBuilt: 0, extractionSitesOpened: 0, routesOpened: 0, settlementsExpanded: 0 };
     for (const rival of Object.values(state.rivals || {})) {
       const owned = (state.world.territories || []).filter(territory => territory.owner === rival.id);
       if (!owned.length) continue;
@@ -2310,6 +2332,22 @@
           summary.extractionSitesOpened++;
           rememberRival(rival, state.turn, "resource-extraction", rival.activity);
           addEvent(state, rival.name + " opened a " + candidate.resource.toLowerCase() + " extraction site.", "economy");
+        }
+      }
+      if (state.turn % 4 === 0 && rival.stability >= 40 && rival.resources.food >= 25 &&
+          rival.resources.materials >= 45 && rival.resources.credits >= 70) {
+        const settlement = owned.filter(territory => territory.id !== "home" && territory.development < 100)
+          .sort((a, b) => a.development - b.development || b.population - a.population || a.id.localeCompare(b.id))[0];
+        if (settlement) {
+          rival.resources.materials -= 45;
+          rival.resources.credits -= 70;
+          settlement.development = Math.min(100, settlement.development + 6);
+          const profile = settlementProfile(settlement, state.rivals);
+          summary.settlementsExpanded++;
+          rival.activity = "Developed " + settlement.name + " into a " + profile.tier.toLowerCase() + " settlement";
+          rememberRival(rival, state.turn, "settlement-development", rival.activity);
+          addEvent(state, rival.name + " expanded its " + (profile.capital ? "capital" : "settlement") +
+            " on " + settlement.name + " to a " + profile.tier.toLowerCase() + ".", "economy");
         }
       }
       const ports = owned.filter(territory => territory.harborLevel > 0);
@@ -3415,7 +3453,7 @@
   return {
     SAVE_VERSION, RESOURCE_LIMIT, RESOURCE_SITE_COST, RESOURCE_SITE_OUTPUT, RESOURCE_SITE_TYPES, SHIPPING_RESOURCES, INTERNATIONAL_TRADE_RESOURCES, INTERNATIONAL_TRADE_TARIFFS, STOCKPILE_LIMIT, PASSENGER_ROUTE_COST, PASSENGER_ROUTE_LIMIT, PASSENGER_ROUTE_UPKEEP, RENEWABLE_POWER_OUTPUT, GARRISON_RECRUIT_COST, MILITARY_UPKEEP_PER_UNIT, GARRISON_MANPOWER_PER_UNIT, MAX_FORTIFICATION_LEVEL, BUILDINGS, TECHNOLOGIES, CAMPAIGNS, CREATOR_EFFECTS, CREATOR_COMMISSION_COST, MAX_COMMISSIONED_CREATIONS,
     MAX_CREATOR_PUBLICATIONS, MAX_CREATOR_ROYALTY_PER_USE,
-    createInitialState, validateSave, migrateSave, createCitizens, createRemoteCitizens, updateCitizens, updateRemoteCitizens, assignCitizenDestination, completeCitizenJourney, assignRemoteCitizenDestination, completeRemoteCitizenJourney, facilityIdForPlacement, employmentSnapshot, assignCitizenEmployment, unassignCitizenEmployment, createTerritories, createResourceDeposits, resourceSiteEffects, developResourceSite, setResourceSiteOperational, territoryClaimCost, claimTerritory, territoryEffects, expandRivals, developRivalTerritories, processRivalResourceSites, upgradeHarbor, garrisonCapacity, fortificationCost, territoryDefenseStrength, militaryEffects, recruitGarrison, buildFortification, developRivalMilitary, planRivalCounterattacks, COUNTERATTACK_WINDOW, COUNTERATTACK_COST, createShippingRoute, createInternationalTradeRoute, shippingRouteCapacity, shippingEffects, processShippingRoutes, passengerRouteCapacity, createPassengerRoute, passengerRouteEffects, processPassengerRoutes, productionFor, build, placeWorldBuilding, setFacilityOperational, setFacilityPriority, placeWorldDistrict, placeWorldRoad, trade,
+    createInitialState, validateSave, migrateSave, createCitizens, createRemoteCitizens, updateCitizens, updateRemoteCitizens, assignCitizenDestination, completeCitizenJourney, assignRemoteCitizenDestination, completeRemoteCitizenJourney, facilityIdForPlacement, employmentSnapshot, assignCitizenEmployment, unassignCitizenEmployment, createTerritories, createResourceDeposits, resourceSiteEffects, developResourceSite, setResourceSiteOperational, territoryClaimCost, claimTerritory, territoryEffects, expandRivals, developRivalTerritories, settlementProfile, processRivalResourceSites, upgradeHarbor, garrisonCapacity, fortificationCost, territoryDefenseStrength, militaryEffects, recruitGarrison, buildFortification, developRivalMilitary, planRivalCounterattacks, COUNTERATTACK_WINDOW, COUNTERATTACK_COST, createShippingRoute, createInternationalTradeRoute, shippingRouteCapacity, shippingEffects, processShippingRoutes, passengerRouteCapacity, createPassengerRoute, passengerRouteEffects, processPassengerRoutes, productionFor, build, placeWorldBuilding, setFacilityOperational, setFacilityPriority, placeWorldDistrict, placeWorldRoad, trade,
     research, sendGift, offerTreaty, declareConflict, makePeace, registerCreation, commissionCreation, withdrawCreation, creatorEffects, creatorEffectFor,
     creatorProgress, creatorProfiles, creatorDemand, districtEffects, roadEffects, nationalPopulationFor, syncNationalPopulation,
     deleteCreation, advanceTurn, resolveWorldEvent, worldEventInfo, campaignObjectiveValue,
