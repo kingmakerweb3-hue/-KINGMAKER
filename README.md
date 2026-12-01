@@ -105,3 +105,8 @@ Placed facilities keep independent production ledgers and can be paused or resum
 ## Facility production priorities
 
 Each placed facility can be assigned low, normal or high production priority from its ground-level inspector. When facilities on the same island compete for shared local inputs or storage, higher-priority facilities are processed first; the priority changes allocation order only and never creates resources or bypasses shortages. New facilities default to normal priority. Schema 23 validates and persists the setting; schema 22 and earlier saves migrate existing facilities to normal priority.
+
+
+## Generated settlements and rival city growth
+
+Every outer island now renders a deterministic settlement derived from its saved development level. Settlement profiles expose a hamlet-to-metropolis tier, visible building count, district focus and capital status; the 3D scene places a civic hall, homes, specialist buildings and connecting lanes on the island's actual terrain. Rival nations invest 45 materials and 70 credits in one settlement every fourth turn when food, stability and treasury conditions allow. Each investment raises local development by six, which can grow the visible settlement without adding population or inventing resources. Captured settlements remain attached to their territory, and the existing development field keeps older saves compatible without a schema migration.
