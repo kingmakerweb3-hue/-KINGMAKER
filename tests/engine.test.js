@@ -3101,12 +3101,14 @@ test("rival settlement growth spends rival resources and expands its generated c
   rival.resources.food = 500;
   rival.stability = 80;
   const before = Engine.settlementProfile(territory, state.rivals);
+  const defenseBefore = Engine.territoryDefenseStrength(territory);
   assert.equal(before.tier, "Village");
   assert.equal(before.capital, true);
   const result = Engine.developRivalTerritories(state);
   const after = Engine.settlementProfile(territory, state.rivals);
   assert.equal(result.settlementsExpanded, 1);
   assert.equal(territory.development, 41);
+  assert.equal(Engine.territoryDefenseStrength(territory), defenseBefore + 1);
   assert.equal(after.tier, "Town");
   assert.equal(after.buildingCount, before.buildingCount + 1);
   assert.equal(rival.resources.materials, 455);
