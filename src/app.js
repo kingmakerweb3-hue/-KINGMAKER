@@ -328,7 +328,7 @@
       ? '<div class="territory-infrastructure"><span><b>Generated settlement</b></span><span>' +
         esc(settlement.tier) + (settlement.capital ? ' · national capital' : ' · local settlement') +
         '</span><span>' + settlement.buildingCount + ' generated buildings</span><span>Focus: ' +
-        esc(settlement.focusDistrict) + ' · ' + settlement.districtCounts.residential + ' residential districts</span></div>'
+        esc(settlement.focusDistrict) + ' · ' + settlement.districtCounts.residential + ' residential blocks</span></div>'
       : "";
     const incomingCounterattack = state.diplomacy.conflicts.find(conflict =>
       conflict.status === "active" && conflict.initiator === "rival" && conflict.targetTerritoryId === territory.id
