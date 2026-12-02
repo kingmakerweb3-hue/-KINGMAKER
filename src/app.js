@@ -535,5 +535,5 @@
     document.getElementById("panel-"+button.dataset.guideTab)?.scrollIntoView({behavior:"smooth",block:"start"});
   });
   $("guide-advance")?.addEventListener("click",()=>{act(()=>E.advanceTurn(state));toast("Your first world turn is complete.","success");});
-  state=load();render();persist();showGuide();
+  state=load();$("world-size-picker").value=state.world?.mapSize==="expanded"?"expanded":"standard";render();persist();showGuide();
 })();
