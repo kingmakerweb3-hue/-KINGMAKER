@@ -5,7 +5,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  const SAVE_VERSION = 24;
+  const SAVE_VERSION = 25;
   const CREATOR_EFFECTS = {
     "City Design": { label: "+25 population capacity", capacity: 25 },
     Building: { label: "+2 materials per turn", production: { materials: 2 } },
@@ -191,7 +191,15 @@
     { id: "isle-verdant", name: "Verdant Atoll", owner: "unclaimed", biome: "Wetland" },
     { id: "isle-cinder", name: "Cinder Keys", owner: "unclaimed", biome: "Coastal" }
   ];
-  function createTerritories(seed) {
+  const EXPANDED_TERRITORY_TEMPLATES = [
+    { id: "isle-aurelia-outer", name: "Aurelian Outer Reach", owner: "aurelia", biome: "Grassland" },
+    { id: "isle-northreach-outer", name: "Northreach Fjord", owner: "northreach", biome: "Boreal" },
+    { id: "isle-meridian-outer", name: "Meridian Canopy", owner: "meridian", biome: "Rainforest" },
+    { id: "isle-solenne-outer", name: "Solenne Granary", owner: "solenne", biome: "Grassland" },
+    { id: "isle-ironmarch-outer", name: "Ironmarch Foundry Isle", owner: "ironmarch", biome: "Volcanic" },
+    { id: "isle-duneward-outer", name: "Duneward Expanse", owner: "duneward", biome: "Arid" }
+  ];
+  function createTerritories(seed, worldSize = "standard") {
     let value = (seed >>> 0) || 1;
     const random = () => {
       value = (value + 0x6D2B79F5) >>> 0;
@@ -219,11 +227,27 @@
         claimedTurn: owner === "unclaimed" ? null : 1
       };
     });
+    const satellites = worldSize === "expanded" ? EXPANDED_TERRITORY_TEMPLATES.map((template, index) => {
+      const angle = rotation + Math.PI / 8 + index * Math.PI / 3;
+      const distance = 41.2 + (random() - 0.5) * 1.2;
+      return {
+        id: template.id, name: template.name, owner: template.owner,
+        x: Number((Math.cos(angle) * distance).toFixed(2)),
+        z: Number((Math.sin(angle) * distance).toFixed(2)),
+        radius: Number((4.25 + random() * 0.55).toFixed(2)),
+        population: 38 + Math.floor(random() * 31),
+        development: 10 + Math.floor(random() * 18),
+        biome: template.biome, harborLevel: 0, stockpile: createStockpile(),
+        garrison: template.owner === "ironmarch" ? 1 : 0,
+        fortificationLevel: template.owner === "ironmarch" ? 1 : 0,
+        phase: Number((random() * Math.PI * 2).toFixed(4)), claimedTurn: 1
+      };
+    }) : [];
     return [{
       id: "home", name: "New Horizon", owner: "player", x: 0, z: 0,
       radius: 15, population: 100, development: 35, biome: "Temperate", harborLevel: 1,
       stockpile: createStockpile(), garrison: 2, fortificationLevel: 0, phase: 0, claimedTurn: 1
-    }, ...outer];
+    }, ...outer, ...satellites];
   }
   function settlementProfile(territory, rivals = {}) {
     if (!territory || territory.id === "home") return null;
@@ -276,9 +300,9 @@
     });
   }
   function remoteCitizenSpawnLocation(territory,index){const angle=(territory.phase||0)+index*2.399963229728653,radius=territory.radius*(.2+(index%3)*.12);return{x:Number((territory.x+Math.cos(angle)*radius).toFixed(3)),z:Number((territory.z+Math.sin(angle)*radius).toFixed(3))};}
-  function validRemoteCitizenPoint(point,territory){if(!point||typeof point!=="object"||!Number.isFinite(point.x)||!Number.isFinite(point.z)||Math.abs(point.x)>30||Math.abs(point.z)>30)return false;return territory?.id==="home"?validCitizenPoint(point):!!territory&&Math.hypot(point.x-territory.x,point.z-territory.z)<=territory.radius*.82;}
+  function validRemoteCitizenPoint(point,territory){if(!point||typeof point!=="object"||!Number.isFinite(point.x)||!Number.isFinite(point.z)||Math.abs(point.x)>48||Math.abs(point.z)>48)return false;return territory?.id==="home"?validCitizenPoint(point):!!territory&&Math.hypot(point.x-territory.x,point.z-territory.z)<=territory.radius*.82;}
   function createRemoteCitizens(seed,territories=[]){const roles=["farmer","builder","engineer","merchant","researcher","medic","courier","artisan"];return territories.filter(t=>t&&t.id!=="home").flatMap((territory,ti)=>{const count=Math.min(4,Math.ceil(Math.max(0,Number(territory.population)||0)/35));return Array.from({length:count},(_,index)=>{const hash=((seed>>>0)+Math.imul(ti+1,2654435761)+Math.imul(index+1,2246822519))>>>0;return{id:territory.id+"-resident-"+(index+1),name:territory.name+" Resident "+(index+1),role:roles[(ti+index)%roles.length],territoryId:territory.id,location:remoteCitizenSpawnLocation(territory,index),destination:null,activity:"walking",goal:"support the local community",employment:null,mood:62+(hash%30),needs:{food:70+(hash%20),energy:65+((hash>>>5)%25),safety:70+((hash>>>10)%25),belonging:60+((hash>>>15)%35)},memory:[{turn:1,text:"Settled into life on "+territory.name+"."}]};});});}
-  function normalizeRemoteCitizens(state){const territories=state.world.territories||[];if(state.world.remoteCitizens===undefined)state.world.remoteCitizens=createRemoteCitizens(state.seed,territories);if(!Array.isArray(state.world.remoteCitizens)||state.world.remoteCitizens.length>32)throw new Error("Remote resident data is invalid.");const byId=new Map(territories.map(t=>[t.id,t])),ids=new Set();for(const[index,citizen]of state.world.remoteCitizens.entries()){if(!citizen||typeof citizen!=="object"||Array.isArray(citizen))throw new Error("Remote resident data is invalid.");const territory=byId.get(citizen.territoryId);if(!territory||typeof citizen.id!=="string"||!/^[a-z0-9-]{1,64}$/.test(citizen.id)||ids.has(citizen.id)||!validRemoteCitizenPoint(citizen.location,territory)||(citizen.destination!==null&&citizen.destination!==undefined&&!validRemoteCitizenPoint(citizen.destination,territory)))throw new Error("Remote resident navigation data is invalid.");ids.add(citizen.id);citizen.name=typeof citizen.name==="string"&&citizen.name.trim()?citizen.name.slice(0,48):territory.name+" Resident "+(index+1);citizen.role=CITIZEN_ROLES.includes(citizen.role)?citizen.role:CITIZEN_ROLES[index%CITIZEN_ROLES.length];citizen.location={x:Number(citizen.location.x.toFixed(3)),z:Number(citizen.location.z.toFixed(3))};citizen.destination=citizen.destination?{x:Number(citizen.destination.x.toFixed(2)),z:Number(citizen.destination.z.toFixed(2))}:null;citizen.activity=typeof citizen.activity==="string"?citizen.activity.slice(0,64):"walking";citizen.goal=typeof citizen.goal==="string"?citizen.goal.slice(0,64):"support the local community";if(citizen.employment===undefined)citizen.employment=null;citizen.mood=safeInt(citizen.mood,65,100);citizen.needs=citizen.needs&&typeof citizen.needs==="object"?citizen.needs:{};for(const key of ["food","energy","safety","belonging"])citizen.needs[key]=safeInt(citizen.needs[key],65,100);citizen.memory=(Array.isArray(citizen.memory)?citizen.memory:[]).filter(m=>m&&Number.isInteger(m.turn)&&m.turn>=1&&m.turn<=state.turn&&typeof m.text==="string").slice(-8).map(m=>({turn:m.turn,text:m.text.slice(0,120)}));}}
+  function normalizeRemoteCitizens(state){const territories=state.world.territories||[];if(state.world.remoteCitizens===undefined)state.world.remoteCitizens=createRemoteCitizens(state.seed,territories);if(!Array.isArray(state.world.remoteCitizens)||state.world.remoteCitizens.length>64)throw new Error("Remote resident data is invalid.");const byId=new Map(territories.map(t=>[t.id,t])),ids=new Set();for(const[index,citizen]of state.world.remoteCitizens.entries()){if(!citizen||typeof citizen!=="object"||Array.isArray(citizen))throw new Error("Remote resident data is invalid.");const territory=byId.get(citizen.territoryId);if(!territory||typeof citizen.id!=="string"||!/^[a-z0-9-]{1,64}$/.test(citizen.id)||ids.has(citizen.id)||!validRemoteCitizenPoint(citizen.location,territory)||(citizen.destination!==null&&citizen.destination!==undefined&&!validRemoteCitizenPoint(citizen.destination,territory)))throw new Error("Remote resident navigation data is invalid.");ids.add(citizen.id);citizen.name=typeof citizen.name==="string"&&citizen.name.trim()?citizen.name.slice(0,48):territory.name+" Resident "+(index+1);citizen.role=CITIZEN_ROLES.includes(citizen.role)?citizen.role:CITIZEN_ROLES[index%CITIZEN_ROLES.length];citizen.location={x:Number(citizen.location.x.toFixed(3)),z:Number(citizen.location.z.toFixed(3))};citizen.destination=citizen.destination?{x:Number(citizen.destination.x.toFixed(2)),z:Number(citizen.destination.z.toFixed(2))}:null;citizen.activity=typeof citizen.activity==="string"?citizen.activity.slice(0,64):"walking";citizen.goal=typeof citizen.goal==="string"?citizen.goal.slice(0,64):"support the local community";if(citizen.employment===undefined)citizen.employment=null;citizen.mood=safeInt(citizen.mood,65,100);citizen.needs=citizen.needs&&typeof citizen.needs==="object"?citizen.needs:{};for(const key of ["food","energy","safety","belonging"])citizen.needs[key]=safeInt(citizen.needs[key],65,100);citizen.memory=(Array.isArray(citizen.memory)?citizen.memory:[]).filter(m=>m&&Number.isInteger(m.turn)&&m.turn>=1&&m.turn<=state.turn&&typeof m.text==="string").slice(-8).map(m=>({turn:m.turn,text:m.text.slice(0,120)}));}}
   function createResourceDeposits(seed, territories = []) {
     let value = (seed >>> 0) || 1;
     const random = () => {
@@ -629,7 +653,8 @@
     const defaultSeed = Math.floor(Math.random() * 0xffffffff) || 1;
     const seed = safeInt(options.seed, defaultSeed, 0xffffffff) || defaultSeed;
     const campaignId = CAMPAIGNS[options.campaignId] ? options.campaignId : "founding";
-    const territories = createTerritories(seed);
+    const worldSize = options.worldSize === "expanded" ? "expanded" : "standard";
+    const territories = createTerritories(seed, worldSize);
     const resourceNodes = createResourceDeposits(seed, territories);
     const rivals = Object.fromEntries(RIVAL_TEMPLATES.map((r, i) => [r.id, createRival(r, i)]));
     const state = {
@@ -645,7 +670,7 @@
       campaign: { id: campaignId, completedObjectives: [], status: "active", phaseIndex: 0, buildingStart: 6, progress: { tradeVolume: 0, agreementsSigned: 0, crisesSurvived: 0, peacefulDisputes: 0 } },
       achievements: [], creations: [], events: [{ id: "history-1-0", turn: 1, text: "Your civilization was founded. The first chapter begins.", type: "milestone", details: { summary: "A new campaign begins with a developing economy and six neighboring nations.", affectedNationIds: ["player"] } }],
       creatorEconomy: { nextAdoptionId: 1, publications: [], commissions: [], adoptions: [], totalRoyalties: 0, royaltyTurn: 1, lastTurnRoyalties: 0 },
-      world: { nextEventId: 1, activeEvents: [], processedEventIds: [], placedBuildings: [], placedRoads: [], placedDistricts: [], territories, resourceNodes, shippingRoutes: [], passengerRoutes: [], remoteCitizens: createRemoteCitizens(seed, territories), rivalFacilities: createRivalFacilities(seed, territories, rivals, resourceNodes) },
+      world: { mapSize: worldSize, nextEventId: 1, activeEvents: [], processedEventIds: [], placedBuildings: [], placedRoads: [], placedDistricts: [], territories, resourceNodes, shippingRoutes: [], passengerRoutes: [], remoteCitizens: createRemoteCitizens(seed, territories), rivalFacilities: createRivalFacilities(seed, territories, rivals, resourceNodes) },
       status: "playing"
     };
     if (campaignId === "longwinter") {
@@ -750,20 +775,23 @@
         !Array.isArray(normalized.world.processedEventIds) || normalized.world.processedEventIds.length > 500 ||
         new Set(normalized.world.processedEventIds).size !== normalized.world.processedEventIds.length ||
         normalized.world.processedEventIds.some(id => typeof id !== "string" || id.length > 64)) throw new Error("World event state is invalid.");
-    if (normalized.world.placedBuildings.length > 10000 || normalized.world.placedBuildings.some(p => !p || !BUILDINGS[p.type] || !Number.isFinite(p.x) || !Number.isFinite(p.z) || Math.abs(p.x) > 30 || Math.abs(p.z) > 30 || typeof p.territoryId !== "string")) throw new Error("Building placement data is invalid.");
+    if (normalized.world.placedBuildings.length > 10000 || normalized.world.placedBuildings.some(p => !p || !BUILDINGS[p.type] || !Number.isFinite(p.x) || !Number.isFinite(p.z) || Math.abs(p.x) > 48 || Math.abs(p.z) > 48 || typeof p.territoryId !== "string")) throw new Error("Building placement data is invalid.");
     if (normalized.world.placedBuildings.some(p => typeof p.operational !== "boolean")) throw new Error("Facility operating state is invalid.");
     if (normalized.world.placedBuildings.some(p => !Number.isInteger(p.level) || p.level < 1 || p.level > 3)) throw new Error("Facility level is invalid.");
     if (normalized.world.placedBuildings.some(p => !Number.isInteger(p.priority) || p.priority < 0 || p.priority > 2)) throw new Error("Facility priority is invalid.");
     if (normalized.world.placedBuildings.some(p => !validFacilityLedger(p.ledger, p.type, normalized.turn, p.level))) throw new Error("Facility production ledger data is invalid.");
-    if (normalized.world.placedRoads.length > 10000 || normalized.world.placedRoads.some(r => !r || !r.from || !r.to || ![r.from.x,r.from.z,r.to.x,r.to.z].every(Number.isFinite) || [r.from.x,r.from.z,r.to.x,r.to.z].some(n => Math.abs(n)>30) || Math.hypot(r.to.x-r.from.x,r.to.z-r.from.z)<1 || typeof r.territoryId !== "string")) throw new Error("Road placement data is invalid.");
+    if (normalized.world.placedRoads.length > 10000 || normalized.world.placedRoads.some(r => !r || !r.from || !r.to || ![r.from.x,r.from.z,r.to.x,r.to.z].every(Number.isFinite) || [r.from.x,r.from.z,r.to.x,r.to.z].some(n => Math.abs(n)>48) || Math.hypot(r.to.x-r.from.x,r.to.z-r.from.z)<1 || typeof r.territoryId !== "string")) throw new Error("Road placement data is invalid.");
     const districtTypes = ["residential", "commercial", "industrial", "agricultural"];
-    if (normalized.world.placedDistricts.length > 1000 || normalized.world.placedDistricts.some(d => !d || !districtTypes.includes(d.type) || !Number.isFinite(d.x) || !Number.isFinite(d.z) || Math.abs(d.x) > 30 || Math.abs(d.z) > 30 || !Number.isFinite(d.radius) || d.radius < 1.5 || d.radius > 3.5 || typeof d.territoryId !== "string")) throw new Error("District placement data is invalid.");
+    if (normalized.world.placedDistricts.length > 1000 || normalized.world.placedDistricts.some(d => !d || !districtTypes.includes(d.type) || !Number.isFinite(d.x) || !Number.isFinite(d.z) || Math.abs(d.x) > 48 || Math.abs(d.z) > 48 || !Number.isFinite(d.radius) || d.radius < 1.5 || d.radius > 3.5 || typeof d.territoryId !== "string")) throw new Error("District placement data is invalid.");
+    if (normalized.world.mapSize === undefined) normalized.world.mapSize = normalized.world.territories.length === 15 ? "expanded" : "standard";
+    if (!["standard", "expanded"].includes(normalized.world.mapSize)) throw new Error("World size is invalid.");
+    const expectedTerritoryCount = normalized.world.mapSize === "expanded" ? 15 : 9;
     const territoryIds = new Set();
-    if (normalized.world.territories.length !== 9 || normalized.world.territories.some(territory => {
+    if (normalized.world.territories.length !== expectedTerritoryCount || normalized.world.territories.some(territory => {
       if (!territory || typeof territory.id !== "string" || !territory.id || territory.id.length > 48 || territoryIds.has(territory.id) ||
           typeof territory.name !== "string" || !territory.name || territory.name.length > 64 ||
           !["player", "unclaimed"].includes(territory.owner) && !Object.hasOwn(normalized.rivals, territory.owner) ||
-          !Number.isFinite(territory.x) || !Number.isFinite(territory.z) || Math.abs(territory.x) > 26 || Math.abs(territory.z) > 26 ||
+          !Number.isFinite(territory.x) || !Number.isFinite(territory.z) || Math.abs(territory.x) > 44 || Math.abs(territory.z) > 44 ||
           !Number.isFinite(territory.radius) || territory.radius < 4 || territory.radius > 16 ||
           !Number.isInteger(territory.population) || territory.population < 0 || territory.population > RESOURCE_LIMIT ||
           !Number.isInteger(territory.development) || territory.development < 0 || territory.development > 100 ||
@@ -911,7 +939,7 @@
       if (!node || typeof node.id !== "string" || !node.id || node.id.length > 64 || depositIds.has(node.id) ||
           !Object.hasOwn(RESOURCE_SITE_OUTPUT, node.resource) ||
           !Number.isInteger(node.quantity) || node.quantity < 0 || node.quantity > RESOURCE_LIMIT ||
-          !Number.isFinite(node.x) || !Number.isFinite(node.z) || Math.abs(node.x) > 30 || Math.abs(node.z) > 30 ||
+          !Number.isFinite(node.x) || !Number.isFinite(node.z) || Math.abs(node.x) > 48 || Math.abs(node.z) > 48 ||
           !territoryIds.has(node.territoryId) ||
           typeof node.operational !== "boolean" || typeof node.depleted !== "boolean" ||
           (node.depleted !== (node.quantity === 0)) ||
@@ -1033,7 +1061,7 @@
 
   function migrateSave(input) {
     if (input && input.schemaVersion === SAVE_VERSION) return validateSave(input);
-    if (input && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].includes(input.schemaVersion)) {
+    if (input && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].includes(input.schemaVersion)) {
       const state = copy(input);
       state.campaign = state.campaign || { id: "founding", completedObjectives: [], status: "active" };
       if (!CAMPAIGNS[state.campaign.id]) state.campaign.id = "founding";
