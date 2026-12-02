@@ -1106,7 +1106,7 @@ test("schema 8 saves migrate to version 20 with deterministic archipelago deposi
   state.schemaVersion = 8;
   delete state.world.resourceNodes;
   const migrated = Engine.migrateSave(state);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.deepEqual(migrated.world.resourceNodes, Engine.createResourceDeposits(state.seed, state.world.territories));
   const roundTrip = Engine.migrateSave(JSON.parse(Engine.exportSave(migrated)));
   assert.deepEqual(roundTrip.world.resourceNodes, migrated.world.resourceNodes);
@@ -1211,7 +1211,7 @@ test("version 9 saves migrate to schema 20 without losing existing extraction pr
   legacy.world.resourceNodes[0].operational = true;
   legacy.world.resourceNodes[0].operatedSinceTurn = 1;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.equal(migrated.world.territories.length, 9);
   assert.equal(migrated.world.resourceNodes.length, 16);
   assert.equal(migrated.world.resourceNodes[0].operational, true);
@@ -1331,7 +1331,7 @@ test("version 10 home placements migrate into schema 20 without changing their l
   legacy.world.placedRoads.push({ from: { x: -2, z: 0 }, to: { x: 2, z: 0 } });
   legacy.world.placedDistricts.push({ type: "residential", x: 1, z: 1, radius: 2.6 });
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.equal(migrated.world.placedBuildings[0].territoryId, "home");
   assert.equal(migrated.world.placedRoads[0].territoryId, "home");
   assert.equal(migrated.world.placedDistricts[0].territoryId, "home");
@@ -1348,7 +1348,7 @@ test("version 11 saves migrate with default harbor levels, local stockpiles and 
     delete territory.stockpile;
   }
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.equal(migrated.world.shippingRoutes.length, 0);
   assert.equal(migrated.world.territories.find(item => item.id === "home").harborLevel, 1);
   assert.ok(migrated.world.territories.filter(item => item.id !== "home").every(item => item.harborLevel === 0));
@@ -1636,7 +1636,7 @@ test("schema 12 player shipping routes migrate with explicit player ownership", 
   legacy.schemaVersion = 12;
   delete legacy.world.shippingRoutes[0].ownerId;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.equal(migrated.world.shippingRoutes[0].ownerId, "player");
 });
 
@@ -1821,7 +1821,7 @@ test("schema 13 saves migrate to version 20 while preserving domestic shipping r
   legacy.nation.population = legacy.world.territories.find(item => item.id === "home").population;
   legacy.schemaVersion = 13;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.equal(migrated.nation.population, migrated.world.territories.filter(item => item.owner === "player").reduce((sum, item) => sum + item.population, 0));
   assert.deepEqual(migrated.world.shippingRoutes, legacy.world.shippingRoutes);
 });
@@ -1836,7 +1836,7 @@ test("schema 14 saves add existing player-island residents to the national popul
   legacy.nation.population = home.population;
   legacy.schemaVersion = 14;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.equal(migrated.nation.population, home.population + island.population);
   assert.equal(migrated.world.territories.find(item => item.id === island.id).population, island.population);
 });
@@ -2168,7 +2168,7 @@ test("schema 15 saves migrate to local garrisons and validated fortification lev
   const home = migrated.world.territories.find(item => item.id === "home");
   const ironmarch = migrated.world.territories.find(item => item.owner === "ironmarch");
   const neutral = migrated.world.territories.find(item => item.owner === "unclaimed");
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.equal(home.garrison, 2);
   assert.equal(ironmarch.garrison, 3);
   assert.equal(ironmarch.fortificationLevel, 1);
@@ -2243,7 +2243,7 @@ test("schema 16 campaigns migrate without inventing former-owner counterattack h
   const state = Engine.createInitialState({ seed: 76101 });
   state.schemaVersion = 16;
   const migrated = Engine.migrateSave(state);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.ok(migrated.world.territories.every(territory => territory.counterattackStatus === undefined));
   assert.doesNotThrow(() => Engine.validateSave(JSON.parse(Engine.exportSave(migrated))));
 });
@@ -2493,7 +2493,7 @@ test("schema 17 citizen saves migrate to deterministic home-island navigation de
     delete citizen.destination;
   }
   const migrated = Engine.migrateSave(state);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   for (let i = 0; i < migrated.citizens.length; i++) {
     assert.deepEqual(migrated.citizens[i].location, Engine.createCitizens(100, state.seed)[i].location);
     assert.equal(migrated.citizens[i].destination, null);
@@ -2687,7 +2687,7 @@ test("schema 18 saves migrate to schema 24 with an empty passenger ferry network
   legacy.schemaVersion = 18;
   delete legacy.world.passengerRoutes;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.deepEqual(migrated.world.passengerRoutes, []);
   assert.deepEqual(Engine.migrateSave(JSON.parse(Engine.exportSave(migrated))).world.passengerRoutes, []);
 });
@@ -2746,7 +2746,7 @@ test("schema 19 saves migrate deterministic remote resident records", () => {
   const legacy = Engine.createInitialState({ seed: 93004 });
   legacy.schemaVersion = 19; delete legacy.world.remoteCitizens;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.ok(migrated.world.remoteCitizens.length >= 8);
   assert.deepEqual(Engine.migrateSave(JSON.parse(Engine.exportSave(migrated))).world.remoteCitizens, migrated.world.remoteCitizens);
 });
@@ -2968,7 +2968,7 @@ test("schema 20 saves migrate facility ledgers and expanded local stockpiles to 
   delete legacy.world.placedBuildings[0].ledger;
   for (const territory of legacy.world.territories) { delete territory.stockpile.goods; delete territory.stockpile.credits; }
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 24); assert.equal(migrated.world.placedBuildings[0].ledger.status, "idle");
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION); assert.equal(migrated.world.placedBuildings[0].ledger.status, "idle");
   assert.equal(migrated.world.territories[0].stockpile.goods, 0); assert.equal(migrated.world.territories[0].stockpile.credits, 0);
   assert.deepEqual(Engine.SHIPPING_RESOURCES.slice().sort(), Object.keys(migrated.world.territories[0].stockpile).sort());
   const invalid = JSON.parse(Engine.exportSave(migrated)); invalid.world.placedBuildings[0].ledger.totalOutputs.ore = -1;
@@ -3029,7 +3029,7 @@ test("schema 21 placed facilities migrate to enabled production and reject inval
   legacy.schemaVersion = 21;
   delete legacy.world.placedBuildings[0].operational;
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.equal(migrated.world.placedBuildings[0].operational, true);
   const invalid = JSON.parse(Engine.exportSave(migrated));
   invalid.world.placedBuildings[0].operational = "paused";
@@ -3076,7 +3076,7 @@ test("facility production priority allocates scarce island inputs predictably an
   legacy.schemaVersion = 22;
   legacy.world.placedBuildings.forEach(item => { delete item.priority; });
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.ok(migrated.world.placedBuildings.every(item => item.priority === 1));
   const invalid = JSON.parse(Engine.exportSave(migrated));
   invalid.world.placedBuildings[0].priority = 3;
@@ -3184,7 +3184,7 @@ test("rival AI builds and upgrades economic facilities using its own treasury", 
   const upgraded = Engine.developRivalTerritories(state);
   assert.equal(upgraded.facilitiesUpgraded, 6);
   assert.equal(state.world.rivalFacilities.filter(item => item.level === 2).length, 6);
-  assert.equal(Engine.validateSave(state).schemaVersion, 24);
+  assert.equal(Engine.validateSave(state).schemaVersion, Engine.SAVE_VERSION);
 });
 
 test("rival facility stockpiles can dispatch actual cargo through autonomous port routes", () => {
@@ -3223,7 +3223,7 @@ test("captured rival facilities transfer their levels and ledgers into player ow
   assert.equal(captured.length, original.length);
   assert.deepEqual(captured.map(item => item.type), original.map(item => item.type));
   assert.ok(captured.every(item => item.level === 1 && item.operational && item.ledger.status === "idle"));
-  assert.equal(Engine.validateSave(state).schemaVersion, 24);
+  assert.equal(Engine.validateSave(state).schemaVersion, Engine.SAVE_VERSION);
 });
 
 test("schema 23 saves migrate rival facilities and level-one placement defaults", () => {
@@ -3234,7 +3234,7 @@ test("schema 23 saves migrate rival facilities and level-one placement defaults"
   delete legacy.world.rivalFacilities;
   legacy.world.placedBuildings.forEach(item => delete item.level);
   const migrated = Engine.migrateSave(legacy);
-  assert.equal(migrated.schemaVersion, 24);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
   assert.equal(migrated.world.rivalFacilities.length, 12);
   assert.ok(migrated.world.placedBuildings.every(item => item.level === 1));
   const invalid = JSON.parse(Engine.exportSave(migrated));
@@ -3257,5 +3257,51 @@ test("levelled player facilities scale staffing capacity and preserve a single p
   assert.equal(facility.assigned, 8);
   const plan = Engine.economicSnapshot(state).facilities.find(item => item.facilityId === facility.facilityId);
   assert.ok(plan.plannedOutputs.goods >= 10);
-  assert.equal(Engine.validateSave(state).schemaVersion, 24);
+  assert.equal(Engine.validateSave(state).schemaVersion, Engine.SAVE_VERSION);
+});
+
+
+test("expanded world generation creates deterministic rival satellite regions and migrates schema 24 saves", () => {
+  const first = Engine.createInitialState({ seed: 925001, worldSize: "expanded" });
+  const repeat = Engine.createInitialState({ seed: 925001, worldSize: "expanded" });
+  const alternate = Engine.createInitialState({ seed: 925002, worldSize: "expanded" });
+  assert.equal(first.schemaVersion, Engine.SAVE_VERSION);
+  assert.equal(first.world.mapSize, "expanded");
+  assert.equal(first.world.territories.length, 15);
+  assert.equal(first.world.resourceNodes.length, 22);
+  assert.equal(first.world.rivalFacilities.length, 24);
+  assert.ok(first.world.remoteCitizens.length <= 64);
+  assert.equal(new Set(first.world.territories.map(item => item.id)).size, 15);
+  assert.deepEqual(first.world.territories, repeat.world.territories);
+  assert.deepEqual(first.world.resourceNodes, repeat.world.resourceNodes);
+  assert.deepEqual(first.world.rivalFacilities, repeat.world.rivalFacilities);
+  assert.notDeepEqual(first.world.territories, alternate.world.territories);
+  for (const rivalId of Object.keys(first.rivals)) {
+    assert.equal(first.world.territories.filter(item => item.owner === rivalId).length, 2, rivalId);
+  }
+  for (const territory of first.world.territories.filter(item => item.owner !== "player" && item.owner !== "unclaimed")) {
+    const facilities = first.world.rivalFacilities.filter(item => item.territoryId === territory.id);
+    const deposits = first.world.resourceNodes.filter(item => item.territoryId === territory.id);
+    assert.equal(facilities.length, 2, territory.id);
+    for (const facility of facilities) {
+      for (const deposit of deposits) assert.ok(Math.hypot(facility.x - deposit.x, facility.z - deposit.z) >= 1.45, territory.id);
+    }
+    assert.ok(Math.hypot(facilities[0].x - facilities[1].x, facilities[0].z - facilities[1].z) >= 1.45, territory.id);
+  }
+  const restored = Engine.migrateSave(JSON.parse(Engine.exportSave(first)));
+  assert.equal(restored.world.mapSize, "expanded");
+  assert.deepEqual(restored.world.territories, first.world.territories);
+  assert.deepEqual(restored.world.rivalFacilities, first.world.rivalFacilities);
+
+  const legacy = JSON.parse(Engine.exportSave(first));
+  legacy.schemaVersion = 24;
+  delete legacy.world.mapSize;
+  const migrated = Engine.migrateSave(legacy);
+  assert.equal(migrated.schemaVersion, Engine.SAVE_VERSION);
+  assert.equal(migrated.world.mapSize, "expanded");
+  assert.equal(migrated.world.territories.length, 15);
+
+  const invalid = JSON.parse(Engine.exportSave(first));
+  invalid.world.mapSize = "standard";
+  assert.throws(() => Engine.validateSave(invalid), /Territory data is invalid/);
 });
