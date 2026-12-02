@@ -263,11 +263,12 @@
     }
     return { x: Number((territory.x + territory.radius * .62).toFixed(2)), z: Number(territory.z.toFixed(2)) };
   }
-  function createRivalFacilities(seed, territories = [], rivals = {}) {
+  function createRivalFacilities(seed, territories = [], rivals = {}, resourceNodes = []) {
     return (territories || []).filter(territory => territory && Object.hasOwn(rivals || {}, territory.owner)).flatMap(territory => {
-      const rival = rivals[territory.owner];
+      const rival = rivals[territory.owner], obstacles = (resourceNodes || []).filter(node => node.territoryId === territory.id), placed = [];
       return rivalFacilityTypesFor(rival).map((type, slot) => {
-        const point = rivalFacilityPosition(territory, slot, [], seed);
+        const point = rivalFacilityPosition(territory, slot, [...obstacles, ...placed], seed);
+        placed.push(point);
         return { id: "rival-facility-" + rival.id + "-" + territory.id + "-" + (slot + 1), ownerId: rival.id,
           territoryId: territory.id, type, x: point.x, z: point.z, level: 1, operational: true,
           priority: slot === 0 ? 2 : 1, ledger: createFacilityLedger() };
@@ -629,6 +630,7 @@
     const seed = safeInt(options.seed, defaultSeed, 0xffffffff) || defaultSeed;
     const campaignId = CAMPAIGNS[options.campaignId] ? options.campaignId : "founding";
     const territories = createTerritories(seed);
+    const resourceNodes = createResourceDeposits(seed, territories);
     const rivals = Object.fromEntries(RIVAL_TEMPLATES.map((r, i) => [r.id, createRival(r, i)]));
     const state = {
       schemaVersion: SAVE_VERSION, turn: 1, seed, citizens: createCitizens(100, seed),
@@ -643,7 +645,7 @@
       campaign: { id: campaignId, completedObjectives: [], status: "active", phaseIndex: 0, buildingStart: 6, progress: { tradeVolume: 0, agreementsSigned: 0, crisesSurvived: 0, peacefulDisputes: 0 } },
       achievements: [], creations: [], events: [{ id: "history-1-0", turn: 1, text: "Your civilization was founded. The first chapter begins.", type: "milestone", details: { summary: "A new campaign begins with a developing economy and six neighboring nations.", affectedNationIds: ["player"] } }],
       creatorEconomy: { nextAdoptionId: 1, publications: [], commissions: [], adoptions: [], totalRoyalties: 0, royaltyTurn: 1, lastTurnRoyalties: 0 },
-      world: { nextEventId: 1, activeEvents: [], processedEventIds: [], placedBuildings: [], placedRoads: [], placedDistricts: [], territories, resourceNodes: createResourceDeposits(seed, territories), shippingRoutes: [], passengerRoutes: [], remoteCitizens: createRemoteCitizens(seed, territories), rivalFacilities: createRivalFacilities(seed, territories, rivals) },
+      world: { nextEventId: 1, activeEvents: [], processedEventIds: [], placedBuildings: [], placedRoads: [], placedDistricts: [], territories, resourceNodes, shippingRoutes: [], passengerRoutes: [], remoteCitizens: createRemoteCitizens(seed, territories), rivalFacilities: createRivalFacilities(seed, territories, rivals, resourceNodes) },
       status: "playing"
     };
     if (campaignId === "longwinter") {
@@ -781,7 +783,7 @@
       territoryIds.add(territory.id);
       return false;
     })) throw new Error("Territory data is invalid.");
-    if (needsRivalFacilityMigration) normalized.world.rivalFacilities = createRivalFacilities(normalized.seed, normalized.world.territories, normalized.rivals || {});
+    if (needsRivalFacilityMigration) normalized.world.rivalFacilities = createRivalFacilities(normalized.seed, normalized.world.territories, normalized.rivals || {}, normalized.world.resourceNodes || []);
     normalizeRemoteCitizens(normalized);
     const citizenTerritories = new Map(normalized.world.territories.map(territory => [territory.id, territory]));
     if (normalized.citizens.some(citizen => {
@@ -2435,8 +2437,9 @@
   function createRivalFacility(state, rival, territory, type) {
     if (!RIVAL_FACILITY_TYPES.includes(type)) throw new Error("Rival facility type is invalid.");
     const existing = [...(state.world?.rivalFacilities || []), ...(state.world?.placedBuildings || [])].filter(item => item.territoryId === territory.id);
-    const point = rivalFacilityPosition(territory, existing.length, existing, state.seed);
-    if (!validRemoteCitizenPoint(point, territory) || existing.some(item => Math.hypot(point.x - item.x, point.z - item.z) < 1.45)) return null;
+    const obstacles = [...existing, ...(state.world?.resourceNodes || []).filter(item => item.territoryId === territory.id)];
+    const point = rivalFacilityPosition(territory, existing.length, obstacles, state.seed);
+    if (!validRemoteCitizenPoint(point, territory) || obstacles.some(item => Math.hypot(point.x - item.x, point.z - item.z) < 1.45)) return null;
     const facility = { id: "rival-facility-" + rival.id + "-" + territory.id + "-" + state.turn + "-" + (state.world.rivalFacilities.length + 1),
       ownerId: rival.id, territoryId: territory.id, type, x: point.x, z: point.z, level: 1, operational: true,
       priority: type === "farm" && rival.resources.food < 60 ? 2 : 1, ledger: createFacilityLedger() };

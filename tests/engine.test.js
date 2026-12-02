@@ -3142,6 +3142,10 @@ test("rival-owned facilities persist local workforce, independent ledgers and st
     const facilities = state.world.rivalFacilities.filter(item => item.ownerId === rival.id);
     assert.equal(facilities.length, 2);
     assert.ok(facilities.every(item => state.world.territories.find(t => t.id === item.territoryId)?.owner === rival.id));
+    for (const facility of facilities) {
+      const deposits = state.world.resourceNodes.filter(node => node.territoryId === facility.territoryId);
+      assert.ok(deposits.every(node => Math.hypot(node.x - facility.x, node.z - facility.z) >= 1.45));
+    }
   }
   const result = Engine.processRivalFacilities(state);
   assert.equal(result.facilities, 12);
@@ -3171,6 +3175,10 @@ test("rival AI builds and upgrades economic facilities using its own treasury", 
   const built = Engine.developRivalTerritories(state);
   assert.equal(built.facilitiesBuilt, 6);
   assert.equal(state.world.rivalFacilities.length, 18);
+  for (const facility of state.world.rivalFacilities) {
+    const deposits = state.world.resourceNodes.filter(node => node.territoryId === facility.territoryId);
+    assert.ok(deposits.every(node => Math.hypot(node.x - facility.x, node.z - facility.z) >= 1.45));
+  }
   state.turn = 6;
   Engine.processRivalFacilities(state);
   const upgraded = Engine.developRivalTerritories(state);
