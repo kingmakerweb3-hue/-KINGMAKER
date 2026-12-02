@@ -394,7 +394,7 @@ test('home-island garrison recruitment and fortification persist in the military
     return { schemaVersion: state.schemaVersion, garrison: home.garrison, fortificationLevel: home.fortificationLevel,
       military: window.KingmakerEngine.economicSnapshot(state).military };
   });
-  expect(saved.schemaVersion).toBe(24);
+  expect(saved.schemaVersion).toBe(25);
   expect(saved.garrison).toBe(setup.initialGarrison + 1);
   expect(saved.fortificationLevel).toBe(1);
   expect(saved.military.units).toBe(setup.initialGarrison + 1);
@@ -912,7 +912,7 @@ test('ground-level facility production can be paused and resumed on mobile', asy
     return { schemaVersion: save.schemaVersion, operational: placement.operational, status: placement.ledger.status,
       outputs: placement.ledger.lastOutputs, inputs: placement.ledger.lastInputs };
   }, setup.facilityId);
-  expect(paused.schemaVersion).toBe(24);
+  expect(paused.schemaVersion).toBe(25);
   expect(paused.operational).toBe(false);
   expect(paused.status).toBe('paused');
   expect(Object.values(paused.outputs).every(amount => amount === 0)).toBe(true);
@@ -994,6 +994,7 @@ test('generated settlements render on outer islands and grow with rival developm
     state.turn = 4;
     rival.resources.materials = 500; rival.resources.credits = 500; rival.resources.food = 500; rival.stability = 80;
     const before = engine.settlementProfile(territory, state.rivals);
+    engine.processRivalFacilities(state);
     const summary = engine.developRivalTerritories(state);
     const after = engine.settlementProfile(territory, state.rivals);
     localStorage.setItem('kingmaker_save_v1', engine.exportSave(state));
@@ -1048,4 +1049,39 @@ test('rival economic facilities render, produce locally and survive save reload'
   await expect(page.locator('#world3d-territory-inspector')).toContainText('Local economic facilities');
   await expect(page.locator('#world3d-territory-inspector')).toContainText('active local workers');
   await expect(page.locator('#world3d-territory-inspector')).toContainText('Level 1');
+});
+
+
+test("expanded world size selection renders fifteen islands and refits the camera on mobile", async ({ page }) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-tab="campaign"]').click();
+  await page.locator("#world-size-picker").selectOption("expanded");
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator("#start-campaign").click();
+  await page.locator('[data-tab="world3d"]').click();
+
+  await expect.poll(async () => page.evaluate(() => window.KingmakerWorld3D?.inspectGeneratedSettlements?.().length || 0)).toBe(14);
+  await expect.poll(async () => page.evaluate(() => window.KingmakerWorld3D?.inspectRivalFacilities?.().length || 0)).toBe(24);
+  const state = await page.evaluate(() => JSON.parse(localStorage.getItem("kingmaker_save_v1")));
+  expect(state.world.mapSize).toBe("expanded");
+  expect(state.world.territories).toHaveLength(15);
+  expect(state.world.resourceNodes).toHaveLength(22);
+  const facilities = await page.evaluate(() => window.KingmakerWorld3D.inspectRivalFacilities());
+  expect(facilities.every(item => item.rendered)).toBe(true);
+  const bounds = await page.evaluate(() => window.KingmakerWorld3D.inspectWorldBounds());
+  expect(bounds.territoryCount).toBe(15);
+  expect(bounds.fittedExtent).toBeGreaterThanOrEqual(46);
+  expect(bounds.cameraDistance).toBeGreaterThan(80);
+  expect(bounds.cameraFar).toBeGreaterThan(bounds.cameraDistance);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator('[data-tab="world3d"]').click();
+  await expect.poll(async () => page.evaluate(() => window.KingmakerWorld3D?.inspectGeneratedSettlements?.().length || 0)).toBe(14);
+  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("kingmaker_save_v1")));
+  expect(restored.world.mapSize).toBe("expanded");
+  expect(restored.world.territories).toHaveLength(15);
+  expect(await page.evaluate(() => window.KingmakerWorld3D.inspectWorldBounds().fittedExtent)).toBeGreaterThanOrEqual(46);
 });
