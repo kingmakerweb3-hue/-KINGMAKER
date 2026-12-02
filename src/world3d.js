@@ -63,10 +63,10 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
     }
     resourceGroup.add(group);
   }
-  function makeBuilding(type,index,total,position,territoryId="home"){
+  function makeBuilding(type,index,total,position,territoryId="home",ownerId=position?.ownerId||"player"){
     const angle=index*2.399963,ring=2.7+Math.floor(index/9)*1.7;
     const x=position?.x??Math.cos(angle)*ring,z=position?.z??Math.sin(angle)*ring;
-    const g=new THREE.Group();g.position.set(x,heightAtWorld(x,z,territoryId),z);
+    const g=new THREE.Group();g.position.set(x,heightAtWorld(x,z,territoryId),z);const level=Number.isInteger(position?.level)?Math.max(1,Math.min(3,position.level)):1;g.scale.setScalar(1+(level-1)*.1);
     const palette={farm:0x9b865f,mine:0x697783,workshop:0x8b7866,factory:0x697985,transport:0x929b9b,market:0x9b8668,academy:0x777f93,power:0x718e96,housing:0x9c9a8b};
     const color=palette[type]||0x8c989d;
     const floors=type==="factory"?4:type==="academy"?5:type==="housing"?4:type==="market"?3:type==="transport"?3:2;
@@ -114,7 +114,8 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
       const sign=new THREE.Mesh(new THREE.BoxGeometry(.62,.18,.055),material(0xe1bd72));
       sign.position.set(0,height*.72,depth/2+.055);g.add(sign);
     }
-    g.userData.buildingType=type;g.userData.territoryId=territoryId;g.userData.worldPosition={x,z};g.userData.facilityId=position?window.KingmakerEngine?.facilityIdForPlacement?.({type,x,z,territoryId}):null;
+    if(ownerId!=="player"){const ownerColor=TERRITORY_COLORS[ownerId]||0x9aa5ad,pole=new THREE.Mesh(new THREE.CylinderGeometry(.018,.025,.62,6),material(0xc5c9c4));pole.position.set(w*.48,height+.36,0);g.add(pole);const banner=new THREE.Mesh(new THREE.BoxGeometry(.38,.22,.035),material(ownerColor));banner.position.set(w*.48+.18,height+.57,0);g.add(banner);}
+    g.userData.buildingType=type;g.userData.territoryId=territoryId;g.userData.worldPosition={x,z};g.userData.facilityId=position?(position.id||window.KingmakerEngine?.facilityIdForPlacement?.({type,x,z,territoryId})):null;g.userData.ownerId=ownerId;g.userData.facilityLevel=level;g.userData.rivalFacilityId=ownerId==="player"?null:(position?.id||null);
     buildingGroup.add(g);
   }
   function clearGroup(group){while(group.children.length){const obj=group.children.pop();obj.traverse?.(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();});}}
@@ -938,10 +939,10 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
     return true;
   }
   function showGroundBuildingInspector(building){
-    const source=building?.userData?.buildingType?{type:building.userData.buildingType,territoryId:building.userData.territoryId||"home",position:building.userData.worldPosition||{x:building.position.x,z:building.position.z},facilityId:building.userData.facilityId||null}:building;
+    const source=building?.userData?.buildingType?{type:building.userData.buildingType,territoryId:building.userData.territoryId||"home",position:building.userData.worldPosition||{x:building.position.x,z:building.position.z},facilityId:building.userData.facilityId||null,level:building.userData.facilityLevel||1}:building;
     if(!source?.type||!lastState)return false;
     groundResourceNodeId=null;
-    const type=source.type,territoryId=source.territoryId||"home",position=source.position||{x:source.x,z:source.z};
+    const type=source.type,territoryId=source.territoryId||"home",position=source.position||{x:source.x,z:source.z},facilityLevel=Number.isInteger(source.level)?source.level:1;
     const territory=(lastState.world?.territories||[]).find(item=>item.id===territoryId),facilityId=source.facilityId||null;
     groundBuildingSelection={type,territoryId,position:{x:Number(position.x),z:Number(position.z)},facilityId};
     let panel=document.getElementById("world3d-ground-inspector");
@@ -968,13 +969,13 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
       const assign=lastState.status==="playing"&&territory?.owner==="player"&&facility.assigned<facility.capacity&&available.length
         ?'<div class="employment-controls"><label for="world3d-employment-resident">Available resident</label><select id="world3d-employment-resident" data-employment-resident>'+options+'</select><button type="button" data-action="assign-worker" data-facility-id="'+esc(facilityId)+'">Assign resident</button></div>'
         :'<small>'+(facility.assigned>=facility.capacity?"All workforce slots are filled.":available.length?"Workplace management is unavailable.":"No unassigned residents are currently available on this island.")+'</small>';
-      staffing='<section class="employment-panel"><div class="employment-summary"><b>Workforce '+facility.assigned+'/'+facility.capacity+'</b><span>+'+facility.bonusPercent+'% specialist efficiency · '+["Low","Normal","High"][facility.priority]+' priority</span></div>'+ledgerMarkup+operationControl+priorityControl+'<ul class="employment-workers">'+(workers||'<li><small>No named residents assigned yet.</small></li>')+'</ul>'+assign+'<small>Named agents represent existing residents; assignments do not add population or duplicate the national wage/food ledger.</small></section>';
+      staffing='<section class="employment-panel"><div class="employment-summary"><b>Level '+facilityLevel+' · Workforce '+facility.assigned+'/'+facility.capacity+'</b><span>+'+facility.bonusPercent+'% specialist efficiency · '+["Low","Normal","High"][facility.priority]+' priority</span></div>'+ledgerMarkup+operationControl+priorityControl+'<ul class="employment-workers">'+(workers||'<li><small>No named residents assigned yet.</small></li>')+'</ul>'+assign+'<small>Named agents represent existing residents; assignments do not add population or duplicate the national wage/food ledger.</small></section>';
     }else if(!facilityId){
       staffing='<small>Place a facility from the construction palette to manage named workers here. Starting structures without a saved placement remain in the national workforce simulation.</small>';
     }else{
       staffing='<small>This facility is not currently available for player workforce management.</small>';
     }
-    panel.innerHTML='<button type="button" class="ground-inspector-close" aria-label="Close building details">×</button><span class="eyebrow">WORLD OBJECT · WORKPLACE</span><h3>'+esc(names[type]||type)+'</h3><p>'+esc(territory?.name||"Home island")+' · '+Number(position.x).toFixed(1)+', '+Number(position.z).toFixed(1)+'</p><small>Facility operations connect to the national economy. Named workers commute to this site and improve its production efficiency.</small>'+staffing;
+    panel.innerHTML='<button type="button" class="ground-inspector-close" aria-label="Close building details">×</button><span class="eyebrow">WORLD OBJECT · WORKPLACE</span><h3>'+esc(names[type]||type)+'</h3><p>'+esc(territory?.name||"Home island")+' · Level '+facilityLevel+' · '+Number(position.x).toFixed(1)+', '+Number(position.z).toFixed(1)+'</p><small>Facility operations connect to the national economy. Named workers commute to this site and improve its production efficiency.</small>'+staffing;
     panel.querySelector(".ground-inspector-close")?.addEventListener("click",()=>{groundBuildingSelection=null;panel.remove();});
     return true;
   }
@@ -1191,6 +1192,12 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
     return (territoryGroup?.children||[]).filter(group=>group.userData.generatedSettlement||group.userData.settlement)
       .map(group=>({...group.userData.settlement,territoryId:group.userData.territoryId}));
   }
+  function inspectRivalFacilities(){
+    const rendered=new Set((buildingGroup?.children||[]).map(item=>item.userData.rivalFacilityId).filter(Boolean));
+    const territories=new Map((lastState?.world?.territories||[]).map(item=>[item.id,item]));
+    return (lastState?.world?.rivalFacilities||[]).map(facility=>({...facility,territoryName:territories.get(facility.territoryId)?.name||facility.territoryId,
+      ownerName:lastState?.rivals?.[facility.ownerId]?.name||facility.ownerId,rendered:rendered.has(facility.id)}));
+  }
   function update(state){
     if(!state)return;lastState=state;
     if(groundViewMode){const explorer=(state.citizens||[]).find(item=>item.id===groundViewCitizenId)||(state.world?.remoteCitizens||[]).find(item=>item.id===groundViewCitizenId),territory=(state.world?.territories||[]).find(item=>item.id===groundViewTerritoryId),inTransit=(state.world?.passengerRoutes||[]).some(route=>(route.inTransit?.citizenIds||[]).includes(groundViewCitizenId));if(!explorer||!territory||territory.owner!=="player"||inTransit||(explorer.territoryId||"home")!==groundViewTerritoryId)exitGroundView();}
@@ -1211,7 +1218,7 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
     const stats=document.getElementById("world3d-stats");
     const residents=Array.isArray(state.citizens)?state.citizens:[];
     const averageMood=residents.length?Math.round(residents.reduce((sum,c)=>sum+(Number(c.mood)||0),0)/residents.length):0;
-    const zones=state.world?.placedDistricts||[];const zoneCount=zones.length;const territories=state.world?.territories||[];const unclaimed=territories.filter(t=>t.owner==="unclaimed").length;const deposits=state.world?.resourceNodes||[];const activeSites=deposits.filter(n=>n.operational&&!n.depleted).length;const undevelopedSites=deposits.filter(n=>!n.operational&&!n.depleted).length;const exhaustedSites=deposits.filter(n=>n.depleted).length;if(stats)stats.innerHTML=[["Citizens",state.nation.population],["3D Agents",residents.length+" · "+averageMood+"% mood"],["Outer-island agents",(remotePeopleGroup?.children.length||0)+" visible"],["Passenger ferries",(state.world?.passengerRoutes||[]).filter(route=>route.status==="active").length+" active"],["Infrastructure",total+" levels"],["Districts",zoneCount+" zones"],["Resource sites",activeSites+" active · "+undevelopedSites+" undeveloped"],["Exhausted deposits",exhaustedSites+" · "+deposits.length+" total"],["Traffic",trafficVehicles.length+" vehicles"],["Stability",state.nation.stability+"%"],["Archipelago",territories.length+" islands · "+unclaimed+" unclaimed"],["Shipping",(state.world?.shippingRoutes||[]).filter(route=>route.status==="active").length+" active routes"],["Garrisons",territories.reduce((sum,t)=>sum+(t.garrison||0),0)+" units"],["Fortifications",territories.reduce((sum,t)=>sum+(t.fortificationLevel||0),0)+" levels"]].map(([label,value])=>'<div class="world3d-stat"><b>'+String(value).replace(/[&<>]/g,"") +'</b><small>'+label+'</small></div>').join("");
+    const zones=state.world?.placedDistricts||[];const zoneCount=zones.length;const territories=state.world?.territories||[];const unclaimed=territories.filter(t=>t.owner==="unclaimed").length;const deposits=state.world?.resourceNodes||[];const activeSites=deposits.filter(n=>n.operational&&!n.depleted).length;const undevelopedSites=deposits.filter(n=>!n.operational&&!n.depleted).length;const exhaustedSites=deposits.filter(n=>n.depleted).length;if(stats)stats.innerHTML=[["Citizens",state.nation.population],["3D Agents",residents.length+" · "+averageMood+"% mood"],["Outer-island agents",(remotePeopleGroup?.children.length||0)+" visible"],["Passenger ferries",(state.world?.passengerRoutes||[]).filter(route=>route.status==="active").length+" active"],["Infrastructure",total+" levels"],["Rival facilities",(state.world?.rivalFacilities||[]).length+" AI-owned"],["Districts",zoneCount+" zones"],["Resource sites",activeSites+" active · "+undevelopedSites+" undeveloped"],["Exhausted deposits",exhaustedSites+" · "+deposits.length+" total"],["Traffic",trafficVehicles.length+" vehicles"],["Stability",state.nation.stability+"%"],["Archipelago",territories.length+" islands · "+unclaimed+" unclaimed"],["Shipping",(state.world?.shippingRoutes||[]).filter(route=>route.status==="active").length+" active routes"],["Garrisons",territories.reduce((sum,t)=>sum+(t.garrison||0),0)+" units"],["Fortifications",territories.reduce((sum,t)=>sum+(t.fortificationLevel||0),0)+" levels"]].map(([label,value])=>'<div class="world3d-stat"><b>'+String(value).replace(/[&<>]/g,"") +'</b><small>'+label+'</small></div>').join("");
     syncTerritories(territories);
     syncRemoteResidentPopulation(territories,state.world?.remoteCitizens||[],navigationChanged,inTransitIds);
     syncShippingRoutes(state.world?.shippingRoutes||[],territories);
@@ -1224,7 +1231,7 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
     const capital=new THREE.Group();capital.userData.buildingType="capital";capital.userData.territoryId="home";capital.userData.worldPosition={x:0,z:0};const base=new THREE.Mesh(boxGeo,material(0xe4dcc7));base.scale.set(1.7,2.8,1.7);base.position.y=1.4;capital.add(base);
     const roof=new THREE.Mesh(new THREE.ConeGeometry(1.25,.9,4),material(0x9d4e3f));roof.position.y=3.25;roof.rotation.y=Math.PI/4;capital.add(roof);buildingGroup.add(capital);
     const homeTerritory=(state.world?.territories||[]).find(territory=>territory.id==="home");if(homeTerritory)makeMilitaryInstallation(homeTerritory,buildingGroup);
-    let index=0;const placedByType={};for(const [type,count] of Object.entries(state.buildings||{})){for(let i=0;i<Math.min(Number(count)||0,18);i++){const n=placedByType[type]||0;const saved=(state.world?.placedBuildings||[]).filter(p=>p.type===type)[n];makeBuilding(type,index++,total,saved,saved?.territoryId||"home");placedByType[type]=n+1;}}
+    let index=0;const placed=state.world?.placedBuildings||[];for(const [type,count] of Object.entries(state.buildings||{})){const savedItems=placed.filter(item=>item.type===type).slice(0,Math.min(Number(count)||0,18));let placedLevels=0;for(const saved of savedItems){makeBuilding(type,index++,total,saved,saved.territoryId||"home","player");placedLevels+=Number.isInteger(saved.level)?saved.level:1;}for(let i=placedLevels;i<Math.min(Number(count)||0,18);i++)makeBuilding(type,index++,total,null,"home","player");}for(const facility of state.world?.rivalFacilities||[]){const territory=state.world?.territories?.find(item=>item.id===facility.territoryId);if(territory?.owner===facility.ownerId)makeBuilding(facility.type,index++,total,facility,facility.territoryId,facility.ownerId);}
     if(lastState&&state.nation.name){const title=document.getElementById("world3d-status");if(title)title.title=state.nation.name+" · population "+state.nation.population;}
     if(groundBuildingSelection)showGroundBuildingInspector(groundBuildingSelection);
   }
@@ -1236,6 +1243,6 @@ import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
   document.addEventListener("visibilitychange",handleVisibilityChange);
   function dispose(){cancelAnimationFrame(animationId);animationId=0;window.removeEventListener("keydown",handleGroundViewKeydown);document.removeEventListener("visibilitychange",handleVisibilityChange);resizeObserver?.disconnect();renderer?.dispose();controls?.dispose();}
   window.addEventListener("pagehide",dispose,{once:true});
-  try{createScene();window.KingmakerWorld3D={update,resume,selectBuilding,setCitizenWaypointMode,cancelCitizenWaypointMode,commitCitizenWaypoint,enterGroundView,exitGroundView,moveGroundView,getGroundViewState,inspectCitizenById,inspectCitizenPath,inspectRemoteResidents,inspectRemoteResidentById,inspectRemoteResidentPath,inspectPassengerFerries,inspectResourceById,inspectBuildingById,inspectGeneratedSettlements};window.dispatchEvent(new Event("kingmaker:world3d-ready"));if(lastState)update(lastState);}
+  try{createScene();window.KingmakerWorld3D={update,resume,selectBuilding,setCitizenWaypointMode,cancelCitizenWaypointMode,commitCitizenWaypoint,enterGroundView,exitGroundView,moveGroundView,getGroundViewState,inspectCitizenById,inspectCitizenPath,inspectRemoteResidents,inspectRemoteResidentById,inspectRemoteResidentPath,inspectPassengerFerries,inspectResourceById,inspectBuildingById,inspectGeneratedSettlements,inspectRivalFacilities};window.dispatchEvent(new Event("kingmaker:world3d-ready"));if(lastState)update(lastState);}
   catch(error){host.innerHTML='<div class="world3d-loading">3D world could not initialize. Try a browser with WebGL enabled.</div>';const status=document.getElementById("world3d-status");if(status)status.textContent="3D ENGINE UNAVAILABLE";console.error("KINGMAKER 3D:",error);}
 })();

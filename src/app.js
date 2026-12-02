@@ -399,9 +399,16 @@
       }).join("") + '</div>' : '<small class="muted">No active rival shipping lanes touch this island.</small>';
       const activeSites = deposits.filter(node => node.operational && !node.depleted).length;
       const stockpile = '<div class="shipping-stockpile"><b>Local port stockpile</b>' + E.SHIPPING_RESOURCES.map(resource => '<span>' + esc(resource) + ': ' + num(territory.stockpile?.[resource] || 0) + '</span>').join("") + '</div>';
+      const rivalFacilities = (state.world.rivalFacilities || []).filter(facility => facility.territoryId === territory.id && facility.ownerId === territory.owner);
+      const facilityWorkers = rivalFacilities.reduce((sum, facility) => sum + (facility.ledger?.activeWorkers || 0), 0);
+      const facilityRows = rivalFacilities.length ? rivalFacilities.map(facility => {
+        const ledger = facility.ledger || {}, output = Object.entries(ledger.lastOutputs || {}).filter(([, amount]) => amount > 0).map(([resource, amount]) => amount + " " + resource).join(", ") || "No output recorded";
+        return '<span><b>' + esc(E.BUILDINGS[facility.type]?.name || facility.type) + ' · Level ' + facility.level + '</b><small>' + esc(ledger.status || "idle") + ' · ' + (ledger.activeWorkers || 0) + '/' + (ledger.assignedWorkers || 0) + ' workers active · ' + (ledger.staffingPercent || 0) + '% staffed · Output: ' + esc(output) + ' · ' + esc(ledger.reason || "Awaiting production") + '</small></span>';
+      }).join("") : '<small class="muted">No local economic facilities have been constructed.</small>';
+      const rivalFacilityPanel = '<div class="shipping-panel"><h4>Local economic facilities</h4><div class="territory-infrastructure"><span>' + rivalFacilities.length + ' persistent AI facilities</span><span>' + facilityWorkers + ' active local workers</span></div><div class="shipping-route-list">' + facilityRows + '</div><small class="muted">Each facility has its own operating ledger and local stockpile. Staffing depends on population, garrison manpower, food security and stability.</small></div>';
       const maritime = '<div class="shipping-panel"><h4>Rival maritime infrastructure</h4><div class="territory-infrastructure"><span>Harbor level ' + territory.harborLevel + '</span><span>' + activeSites + ' operating extraction sites</span><span>' + routes.length + ' connected routes</span></div>' + stockpile + '<div class="shipping-routes"><b>Fleet activity</b>' + routeList + '</div></div>';
       const military = renderMilitaryPanel(territory, false);
-      action = '<p class="muted">Controlled by ' + esc(owner) + (rival ? ' · Relations ' + rival.relation + ' · ' + esc(rival.stance) : '') + (alliance ? ' · Active alliance' : '') + '. Rival infrastructure produces resources locally and sends cargo along autonomous shipping lanes.</p>' + military + maritime + '<button type="button" data-action="view-territory-diplomacy" data-id="' + esc(territory.owner) + '">Open diplomacy</button>';
+      action = '<p class="muted">Controlled by ' + esc(owner) + (rival ? ' · Relations ' + rival.relation + ' · ' + esc(rival.stance) : '') + (alliance ? ' · Active alliance' : '') + '. Rival infrastructure produces resources locally and sends cargo along autonomous shipping lanes.</p>' + military + rivalFacilityPanel + maritime + '<button type="button" data-action="view-territory-diplomacy" data-id="' + esc(territory.owner) + '">Open diplomacy</button>';
     }
     if (territory.owner === "player") action += renderPassengerTransportPanel(territory);
     const populationScope = territory.owner === "player"

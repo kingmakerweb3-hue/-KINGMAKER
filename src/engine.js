@@ -5,7 +5,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  const SAVE_VERSION = 23;
+  const SAVE_VERSION = 24;
   const CREATOR_EFFECTS = {
     "City Design": { label: "+25 population capacity", capacity: 25 },
     Building: { label: "+2 materials per turn", production: { materials: 2 } },
@@ -35,6 +35,7 @@
     "Rare crystals": { science: 2 }
   });
   const RESOURCE_SITE_TYPES = Object.freeze(Object.keys(RESOURCE_SITE_OUTPUT));
+  const RIVAL_FACILITY_TYPES = Object.freeze(["farm", "mine", "workshop", "factory", "market", "academy", "power"]);
   const SHIPPING_RESOURCES = Object.freeze(["food", "materials", "ore", "goods", "credits", "power", "science"]);
   const INTERNATIONAL_TRADE_RESOURCES = Object.freeze(["food", "materials", "ore", "power"]);
   const INTERNATIONAL_TRADE_TARIFFS = Object.freeze([0, 5, 10, 15, 20]);
@@ -245,6 +246,33 @@
       focusDistrict, districtCounts,
       capital: !!rival && territory.id === "isle-" + ownerId
     };
+  }
+
+  function rivalFacilityTypesFor(rival) {
+    const plans = { commerce: ["market", "farm"], industry: ["workshop", "mine"], research: ["academy", "farm"],
+      agriculture: ["farm", "market"], extraction: ["mine", "workshop"], defense: ["power", "workshop"] };
+    return (plans[rival?.economicPriority] || ["farm", "market"]).slice();
+  }
+  function rivalFacilityPosition(territory, slot, existing = [], seed = 1) {
+    const seedOffset = ((seed >>> 0) % 997) / 997 * Math.PI * 2;
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const index = slot + attempt * 3, angle = (territory.phase || 0) + seedOffset + .73 + index * 2.399963229728653;
+      const ring = territory.radius * (.62 + Math.min(.14, index * .035));
+      const point = { x: Number((territory.x + Math.cos(angle) * ring).toFixed(2)), z: Number((territory.z + Math.sin(angle) * ring).toFixed(2)) };
+      if (validRemoteCitizenPoint(point, territory) && !existing.some(item => Math.hypot(point.x - item.x, point.z - item.z) < 1.45)) return point;
+    }
+    return { x: Number((territory.x + territory.radius * .62).toFixed(2)), z: Number(territory.z.toFixed(2)) };
+  }
+  function createRivalFacilities(seed, territories = [], rivals = {}) {
+    return (territories || []).filter(territory => territory && Object.hasOwn(rivals || {}, territory.owner)).flatMap(territory => {
+      const rival = rivals[territory.owner];
+      return rivalFacilityTypesFor(rival).map((type, slot) => {
+        const point = rivalFacilityPosition(territory, slot, [], seed);
+        return { id: "rival-facility-" + rival.id + "-" + territory.id + "-" + (slot + 1), ownerId: rival.id,
+          territoryId: territory.id, type, x: point.x, z: point.z, level: 1, operational: true,
+          priority: slot === 0 ? 2 : 1, ledger: createFacilityLedger() };
+      });
+    });
   }
   function remoteCitizenSpawnLocation(territory,index){const angle=(territory.phase||0)+index*2.399963229728653,radius=territory.radius*(.2+(index%3)*.12);return{x:Number((territory.x+Math.cos(angle)*radius).toFixed(3)),z:Number((territory.z+Math.sin(angle)*radius).toFixed(3))};}
   function validRemoteCitizenPoint(point,territory){if(!point||typeof point!=="object"||!Number.isFinite(point.x)||!Number.isFinite(point.z)||Math.abs(point.x)>30||Math.abs(point.z)>30)return false;return territory?.id==="home"?validCitizenPoint(point):!!territory&&Math.hypot(point.x-territory.x,point.z-territory.z)<=territory.radius*.82;}
@@ -601,6 +629,7 @@
     const seed = safeInt(options.seed, defaultSeed, 0xffffffff) || defaultSeed;
     const campaignId = CAMPAIGNS[options.campaignId] ? options.campaignId : "founding";
     const territories = createTerritories(seed);
+    const rivals = Object.fromEntries(RIVAL_TEMPLATES.map((r, i) => [r.id, createRival(r, i)]));
     const state = {
       schemaVersion: SAVE_VERSION, turn: 1, seed, citizens: createCitizens(100, seed),
       nation: { name: "New Horizon", government: "Republic", population: 100, stability: 80 },
@@ -608,13 +637,13 @@
       buildings: { farm: 2, workshop: 1, market: 1, academy: 1, power: 1, housing: 0 },
       technologies: [],
       market: { stock: { food: 400, materials: 300, ore: 240, goods: 180, power: 260 }, basePrices: { food: 2, materials: 4, ore: 5, goods: 8, power: 4 }, prices: { food: 2, materials: 4, ore: 5, goods: 8, power: 4 }, lastFlow: { food: 0, materials: 0, ore: 0, goods: 0, power: 0 } },
-      rivals: Object.fromEntries(RIVAL_TEMPLATES.map((r, i) => [r.id, createRival(r, i)])),
+      rivals,
       diplomacy: { treaties: [], conflicts: [] },
       economy: { lastIncome: 0, lastExpenses: 0, lastBalance: 0, workforce: 0, employed: 0, production: { food: 0, materials: 0, ore: 0, goods: 0, credits: 0, science: 0, power: 0, capacity: 0, logistics: 0 }, consumption: { food: 0, materials: 0, ore: 0, power: 0 }, phase: "stable", deficitTurns: 0, recoveryTurns: 0 },
       campaign: { id: campaignId, completedObjectives: [], status: "active", phaseIndex: 0, buildingStart: 6, progress: { tradeVolume: 0, agreementsSigned: 0, crisesSurvived: 0, peacefulDisputes: 0 } },
       achievements: [], creations: [], events: [{ id: "history-1-0", turn: 1, text: "Your civilization was founded. The first chapter begins.", type: "milestone", details: { summary: "A new campaign begins with a developing economy and six neighboring nations.", affectedNationIds: ["player"] } }],
       creatorEconomy: { nextAdoptionId: 1, publications: [], commissions: [], adoptions: [], totalRoyalties: 0, royaltyTurn: 1, lastTurnRoyalties: 0 },
-      world: { nextEventId: 1, activeEvents: [], processedEventIds: [], placedBuildings: [], placedRoads: [], placedDistricts: [], territories, resourceNodes: createResourceDeposits(seed, territories), shippingRoutes: [], passengerRoutes: [], remoteCitizens: createRemoteCitizens(seed, territories) },
+      world: { nextEventId: 1, activeEvents: [], processedEventIds: [], placedBuildings: [], placedRoads: [], placedDistricts: [], territories, resourceNodes: createResourceDeposits(seed, territories), shippingRoutes: [], passengerRoutes: [], remoteCitizens: createRemoteCitizens(seed, territories), rivalFacilities: createRivalFacilities(seed, territories, rivals) },
       status: "playing"
     };
     if (campaignId === "longwinter") {
@@ -648,10 +677,12 @@
     const normalized = copy(input);
     normalizeCitizens(normalized);
     normalized.world = normalized.world || { nextEventId: 1, activeEvents: [], processedEventIds: [] };
+    const needsRivalFacilityMigration = normalized.world.rivalFacilities === undefined;
+    if (!needsRivalFacilityMigration && !Array.isArray(normalized.world.rivalFacilities)) throw new Error("Rival facility data is invalid.");
     if (!Array.isArray(normalized.world.placedBuildings)) normalized.world.placedBuildings = [];
     if (!Array.isArray(normalized.world.placedRoads)) normalized.world.placedRoads = [];
     if (!Array.isArray(normalized.world.placedDistricts)) normalized.world.placedDistricts = [];
-    normalized.world.placedBuildings.forEach(item => { if (item && item.territoryId === undefined) item.territoryId = "home"; if (item && item.operational === undefined) item.operational = true; if (item && item.priority === undefined) item.priority = 1; if (item && item.ledger === undefined) item.ledger = createFacilityLedger(); });
+    normalized.world.placedBuildings.forEach(item => { if (item && item.territoryId === undefined) item.territoryId = "home"; if (item && item.operational === undefined) item.operational = true; if (item && item.priority === undefined) item.priority = 1; if (item && item.level === undefined) item.level = 1; if (item && item.ledger === undefined) item.ledger = createFacilityLedger(); });
     normalized.world.placedRoads.forEach(item => { if (item && item.territoryId === undefined) item.territoryId = "home"; });
     normalized.world.placedDistricts.forEach(item => { if (item && item.territoryId === undefined) item.territoryId = "home"; });
     const needsTerritoryMigration = normalized.world.territories === undefined;
@@ -719,8 +750,9 @@
         normalized.world.processedEventIds.some(id => typeof id !== "string" || id.length > 64)) throw new Error("World event state is invalid.");
     if (normalized.world.placedBuildings.length > 10000 || normalized.world.placedBuildings.some(p => !p || !BUILDINGS[p.type] || !Number.isFinite(p.x) || !Number.isFinite(p.z) || Math.abs(p.x) > 30 || Math.abs(p.z) > 30 || typeof p.territoryId !== "string")) throw new Error("Building placement data is invalid.");
     if (normalized.world.placedBuildings.some(p => typeof p.operational !== "boolean")) throw new Error("Facility operating state is invalid.");
+    if (normalized.world.placedBuildings.some(p => !Number.isInteger(p.level) || p.level < 1 || p.level > 3)) throw new Error("Facility level is invalid.");
     if (normalized.world.placedBuildings.some(p => !Number.isInteger(p.priority) || p.priority < 0 || p.priority > 2)) throw new Error("Facility priority is invalid.");
-    if (normalized.world.placedBuildings.some(p => !validFacilityLedger(p.ledger, p.type, normalized.turn))) throw new Error("Facility production ledger data is invalid.");
+    if (normalized.world.placedBuildings.some(p => !validFacilityLedger(p.ledger, p.type, normalized.turn, p.level))) throw new Error("Facility production ledger data is invalid.");
     if (normalized.world.placedRoads.length > 10000 || normalized.world.placedRoads.some(r => !r || !r.from || !r.to || ![r.from.x,r.from.z,r.to.x,r.to.z].every(Number.isFinite) || [r.from.x,r.from.z,r.to.x,r.to.z].some(n => Math.abs(n)>30) || Math.hypot(r.to.x-r.from.x,r.to.z-r.from.z)<1 || typeof r.territoryId !== "string")) throw new Error("Road placement data is invalid.");
     const districtTypes = ["residential", "commercial", "industrial", "agricultural"];
     if (normalized.world.placedDistricts.length > 1000 || normalized.world.placedDistricts.some(d => !d || !districtTypes.includes(d.type) || !Number.isFinite(d.x) || !Number.isFinite(d.z) || Math.abs(d.x) > 30 || Math.abs(d.z) > 30 || !Number.isFinite(d.radius) || d.radius < 1.5 || d.radius > 3.5 || typeof d.territoryId !== "string")) throw new Error("District placement data is invalid.");
@@ -749,6 +781,7 @@
       territoryIds.add(territory.id);
       return false;
     })) throw new Error("Territory data is invalid.");
+    if (needsRivalFacilityMigration) normalized.world.rivalFacilities = createRivalFacilities(normalized.seed, normalized.world.territories, normalized.rivals || {});
     normalizeRemoteCitizens(normalized);
     const citizenTerritories = new Map(normalized.world.territories.map(territory => [territory.id, territory]));
     if (normalized.citizens.some(citizen => {
@@ -767,6 +800,17 @@
       throw new Error("National population does not match player-controlled territories.");
     }
     const territoryById = new Map(normalized.world.territories.map(territory => [territory.id, territory]));
+    const rivalFacilityIds = new Set();
+    if (normalized.world.rivalFacilities.length > 10000 || normalized.world.rivalFacilities.some(facility => {
+      const territory = territoryById.get(facility?.territoryId);
+      if (!facility || typeof facility.id !== "string" || !facility.id || facility.id.length > 96 || rivalFacilityIds.has(facility.id) ||
+          !Object.hasOwn(normalized.rivals || {}, facility.ownerId) || !territory || territory.id === "home" ||
+          !RIVAL_FACILITY_TYPES.includes(facility.type) || !validRemoteCitizenPoint(facility, territory) ||
+          !Number.isInteger(facility.level) || facility.level < 1 || facility.level > 3 || typeof facility.operational !== "boolean" ||
+          !Number.isInteger(facility.priority) || facility.priority < 0 || facility.priority > 2 ||
+          !validFacilityLedger(facility.ledger, facility.type, normalized.turn, facility.level)) return true;
+      rivalFacilityIds.add(facility.id); return false;
+    })) throw new Error("Rival facility data is invalid.");
     const routeIds = new Set();
     if (normalized.world.shippingRoutes.length > 50 || normalized.world.shippingRoutes.some(route => {
       if (!route) return true;
@@ -987,7 +1031,7 @@
 
   function migrateSave(input) {
     if (input && input.schemaVersion === SAVE_VERSION) return validateSave(input);
-    if (input && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].includes(input.schemaVersion)) {
+    if (input && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].includes(input.schemaVersion)) {
       const state = copy(input);
       state.campaign = state.campaign || { id: "founding", completedObjectives: [], status: "active" };
       if (!CAMPAIGNS[state.campaign.id]) state.campaign.id = "founding";
@@ -1268,7 +1312,8 @@
       totalOutputs: emptyFacilityAmounts(FACILITY_LEDGER_OUTPUT_KEYS)
     };
   }
-  function validFacilityLedger(ledger, type, turn) {
+  function validFacilityLedger(ledger, type, turn, level = 1) {
+    const capacity = JOBS_PER_LEVEL[type] * (Number.isInteger(level) ? clamp(level, 1, 3) : 1);
     const validAmounts = (record, keys) => !!record && typeof record === "object" && !Array.isArray(record) &&
       Object.keys(record).every(key => keys.includes(key)) &&
       keys.every(key => Number.isInteger(record[key]) && record[key] >= 0 && record[key] <= RESOURCE_LIMIT);
@@ -1276,7 +1321,7 @@
       Number.isInteger(ledger.lastTurn) && ledger.lastTurn >= 0 && ledger.lastTurn <= turn &&
       FACILITY_LEDGER_STATUSES.includes(ledger.status) &&
       typeof ledger.reason === "string" && ledger.reason.length <= 160 &&
-      Number.isInteger(ledger.assignedWorkers) && ledger.assignedWorkers >= 0 && ledger.assignedWorkers <= JOBS_PER_LEVEL[type] &&
+      Number.isInteger(ledger.assignedWorkers) && ledger.assignedWorkers >= 0 && ledger.assignedWorkers <= capacity &&
       Number.isInteger(ledger.activeWorkers) && ledger.activeWorkers >= 0 && ledger.activeWorkers <= ledger.assignedWorkers &&
       Number.isInteger(ledger.staffingPercent) && ledger.staffingPercent >= 0 && ledger.staffingPercent <= 100 &&
       validAmounts(ledger.lastInputs, FACILITY_LEDGER_INPUT_KEYS) &&
@@ -1329,8 +1374,8 @@
       });
       const bonusPercent = Math.min(25, activeWorkers.length * 5);
       return { facilityId, type: placement.type, territoryId, x: placement.x, z: placement.z,
-        operational: placement.operational !== false, priority: Number.isInteger(placement.priority) ? placement.priority : 1,
-        capacity: JOBS_PER_LEVEL[placement.type], assigned: workers.length, active: activeWorkers.length, bonusPercent,
+        operational: placement.operational !== false, priority: Number.isInteger(placement.priority) ? placement.priority : 1, level: Number.isInteger(placement.level) ? placement.level : 1,
+        capacity: JOBS_PER_LEVEL[placement.type] * (Number.isInteger(placement.level) ? placement.level : 1), assigned: workers.length, active: activeWorkers.length, bonusPercent,
         ledger: copy(placement.ledger || createFacilityLedger()),
         workers: workers.map(citizen => ({ id: citizen.id, name: citizen.name, role: citizen.role, activity: citizen.activity, active: activeWorkers.includes(citizen) })) };
     }).filter(Boolean);
@@ -1346,7 +1391,7 @@
   function unplacedBuildingLevels(state) {
     const levels = Object.fromEntries(Object.keys(BUILDINGS).map(type => [type, safeInt(state.buildings?.[type], 0, 10_000)]));
     for (const placement of state.world?.placedBuildings || []) {
-      if (Object.hasOwn(levels, placement?.type)) levels[placement.type] = Math.max(0, levels[placement.type] - 1);
+      if (Object.hasOwn(levels, placement?.type)) levels[placement.type] = Math.max(0, levels[placement.type] - (Number.isInteger(placement.level) ? placement.level : 1));
     }
     return levels;
   }
@@ -1370,7 +1415,7 @@
     for (const { placement } of entries) {
       const facilityId = facilityIdForPlacement(placement), territoryId = placement.territoryId || "home";
       const territory = territories.get(territoryId), summary = workforceById.get(facilityId);
-      const assigned = summary?.assigned || 0, active = summary?.active || 0, capacity = JOBS_PER_LEVEL[placement.type];
+      const assigned = summary?.assigned || 0, active = summary?.active || 0, level = Number.isInteger(placement.level) ? placement.level : 1, capacity = JOBS_PER_LEVEL[placement.type] * level;
       const ledger = placement.ledger || createFacilityLedger();
       const lastInputs = emptyFacilityAmounts(FACILITY_LEDGER_INPUT_KEYS), lastOutputs = emptyFacilityAmounts(FACILITY_LEDGER_OUTPUT_KEYS);
       let status = "inactive", reason = "Island is not controlled by your nation.", staffing = 0;
@@ -1387,7 +1432,7 @@
         } else {
           const definition = BUILDINGS[placement.type], multiplier = 1 + (summary?.bonusPercent || 0) / 100;
           const desired = {};
-          for (const [resource, rate] of Object.entries(definition.production)) desired[resource] = Math.floor(rate * factorFor(placement.type, state.technologies) * staffing * multiplier);
+          for (const [resource, rate] of Object.entries(definition.production)) desired[resource] = Math.floor(rate * level * factorFor(placement.type, state.technologies) * staffing * multiplier);
           let storageBlocked = false;
           const outputAmounts = {};
           for (const [resource, amount] of Object.entries(desired)) {
@@ -1406,7 +1451,7 @@
           if (storageBlocked || (Object.values(desired).some(amount => amount > 0) && Object.values(outputAmounts).every(amount => amount === 0))) {
             status = "storage-full"; reason = "Local storage cannot accept this facility's output.";
           } else {
-            const requiredInputs = Object.fromEntries(Object.entries(definition.inputs || {}).map(([resource, rate]) => [resource, Math.ceil(rate * staffing)]));
+            const requiredInputs = Object.fromEntries(Object.entries(definition.inputs || {}).map(([resource, rate]) => [resource, Math.ceil(rate * level * staffing)]));
             const missing = Object.entries(requiredInputs).filter(([resource, amount]) => (inventory[resource] || 0) < amount);
             if (missing.length) {
               status = "shortage"; reason = "Needs " + missing.map(([resource, amount]) => amount + " " + resource).join(", ") + ".";
@@ -1446,7 +1491,7 @@
         for (const key of FACILITY_LEDGER_OUTPUT_KEYS) ledger.totalOutputs[key] = safeInt(ledger.totalOutputs[key] + lastOutputs[key]);
         placement.ledger = ledger;
       }
-      facilities.push({ facilityId, type: placement.type, territoryId, operational: placement.operational !== false,
+      facilities.push({ facilityId, type: placement.type, territoryId, level, operational: placement.operational !== false,
         priority: Number.isInteger(placement.priority) ? placement.priority : 1, assigned, active, capacity,
         bonusPercent: summary?.bonusPercent || 0, status, reason, plannedInputs: lastInputs, plannedOutputs: lastOutputs,
         ledger: copy(commit ? ledger : placement.ledger || createFacilityLedger()) });
@@ -1465,7 +1510,7 @@
     if (citizen.employment?.facilityId === facilityId) return citizen;
     if (citizen.destination && !citizen.employment) throw new Error(citizen.name + " is already travelling to a waypoint.");
     const assigned = employmentResidents(state).filter(item => item.id !== citizen.id && item.employment?.facilityId === facilityId).length;
-    if (assigned >= JOBS_PER_LEVEL[placement.type]) throw new Error("That facility has no open workforce slots.");
+    if (assigned >= JOBS_PER_LEVEL[placement.type] * (Number.isInteger(placement.level) ? placement.level : 1)) throw new Error("That facility has no open workforce slots.");
     const workPoint = employmentWorkPoint(state, placement), workplace = BUILDINGS[placement.type].name;
     citizen.employment = { facilityId, facilityType: placement.type, territoryId, workPoint, assignedTurn: state.turn };
     citizen.destination = Math.hypot(citizen.location.x - workPoint.x, citizen.location.z - workPoint.z) >= .75 ? workPoint : null;
@@ -1491,6 +1536,17 @@
     citizen.memory = citizen.memory.slice(-8);
     addEvent(state, citizen.name + " left a workplace and became available for reassignment.", "economy");
     return citizen;
+  }
+  function transferRivalFacilitiesToPlayer(state, territoryId) {
+    const transferred = (state.world?.rivalFacilities || []).filter(facility => facility.territoryId === territoryId);
+    for (const facility of transferred) {
+      const level = Number.isInteger(facility.level) ? clamp(facility.level, 1, 3) : 1;
+      state.world.placedBuildings.push({ type: facility.type, x: facility.x, z: facility.z, territoryId,
+        level, operational: true, priority: 1, ledger: createFacilityLedger() });
+      state.buildings[facility.type] = Math.min(10_000, safeInt(state.buildings[facility.type], 0, 10_000) + level);
+    }
+    state.world.rivalFacilities = (state.world.rivalFacilities || []).filter(facility => facility.territoryId !== territoryId);
+    return transferred.length;
   }
   function clearEmploymentForTerritory(state, territoryId) {
     for (const citizen of employmentResidents(state)) {
@@ -1528,7 +1584,7 @@
           (citizen.destination && Math.hypot(citizen.destination.x - employment.workPoint.x, citizen.destination.z - employment.workPoint.z) > .15) ||
           citizenInTransit(state, citizen.id)) throw new Error("Employment assignment does not match its facility or resident.");
       const assigned = (counts.get(employment.facilityId) || 0) + 1;
-      if (assigned > JOBS_PER_LEVEL[placement.type]) throw new Error("Facility workforce exceeds its job capacity.");
+      if (assigned > JOBS_PER_LEVEL[placement.type] * (Number.isInteger(placement.level) ? placement.level : 1)) throw new Error("Facility workforce exceeds its job capacity.");
       counts.set(employment.facilityId, assigned);
     }
   }
@@ -1679,7 +1735,7 @@
     );
     if (occupied) throw new Error("Choose a clear building site.");
     build(state, type);
-    state.world.placedBuildings.push({ type, x: Number(x.toFixed(2)), z: Number(z.toFixed(2)), territoryId: territory.id, operational: true, priority: 1, ledger: createFacilityLedger() });
+    state.world.placedBuildings.push({ type, x: Number(x.toFixed(2)), z: Number(z.toFixed(2)), territoryId: territory.id, level: 1, operational: true, priority: 1, ledger: createFacilityLedger() });
     territory.development = Math.min(100, territory.development + 1);
     return state.world.placedBuildings[state.world.placedBuildings.length - 1];
   }
@@ -2300,9 +2356,131 @@
       if (node.quantity === 0) node.depleted = true;
     }
   }
+  function processRivalFacilities(state) {
+    const territories = new Map((state.world?.territories || []).map(territory => [territory.id, territory]));
+    const summary = { facilities: 0, operating: 0, shortages: 0, workers: 0, production: {}, byRival: {} };
+    for (const territory of territories.values()) {
+      const rival = state.rivals?.[territory.owner];
+      if (!rival) continue;
+      const inventory = territory.stockpile || (territory.stockpile = createStockpile());
+      const facilities = (state.world?.rivalFacilities || []).filter(facility => facility.territoryId === territory.id && facility.ownerId === rival.id)
+        .sort((a, b) => (b.priority || 1) - (a.priority || 1) || Number(a.type === "factory") - Number(b.type === "factory") || a.id.localeCompare(b.id));
+      let workforce = Math.max(0, Math.floor(territory.population / 8) - Math.max(0, territory.garrison || 0) * 2);
+      const foodNeed = Math.ceil(rival.population / 12);
+      const foodSecure = (rival.resources.food || 0) >= foodNeed || (inventory.food || 0) >= foodNeed;
+      const ownerSummary = summary.byRival[rival.id] || (summary.byRival[rival.id] = { facilities: 0, operating: 0, workers: 0, production: {} });
+      for (const facility of facilities) {
+        summary.facilities++; ownerSummary.facilities++;
+        const level = Number.isInteger(facility.level) ? clamp(facility.level, 1, 3) : 1;
+        const capacity = JOBS_PER_LEVEL[facility.type] * level;
+        const assigned = Math.min(capacity, workforce); workforce -= assigned;
+        const active = facility.operational === false ? 0 : rival.stability >= 25 && foodSecure ? assigned : 0;
+        const ledger = facility.ledger || (facility.ledger = createFacilityLedger());
+        const lastInputs = emptyFacilityAmounts(FACILITY_LEDGER_INPUT_KEYS), lastOutputs = emptyFacilityAmounts(FACILITY_LEDGER_OUTPUT_KEYS);
+        let status = "inactive", reason = "The settlement has no available local workforce.", staffing = capacity > 0 ? active / capacity : 0;
+        if (facility.operational === false) { status = "paused"; reason = "Rival administration paused this facility."; }
+        else if (assigned === 0) { status = "idle"; reason = "No local workers are available for this facility."; }
+        else if (active === 0) { status = "inactive"; reason = foodSecure ? "Local stability is too low for normal shifts." : "Food insecurity has reduced local attendance."; }
+        else {
+          const definition = BUILDINGS[facility.type], desired = {};
+          for (const [resource, rate] of Object.entries(definition.production)) {
+            if (SHIPPING_RESOURCES.includes(resource)) desired[resource] = Math.floor(rate * level * factorFor(facility.type, rival.technologies) * staffing);
+          }
+          const requiredInputs = Object.fromEntries(Object.entries(definition.inputs || {}).map(([resource, rate]) => [resource, Math.ceil(rate * level * staffing)]));
+          const missing = Object.entries(requiredInputs).filter(([resource, amount]) => (inventory[resource] || 0) < amount);
+          const storageBlocked = Object.entries(desired).some(([resource, amount]) => amount > STOCKPILE_LIMIT - (inventory[resource] || 0));
+          if (missing.length) { status = "shortage"; reason = "Local stockpile needs " + missing.map(([resource, amount]) => (amount - (inventory[resource] || 0)) + " " + resource).join(", ") + "."; }
+          else if (storageBlocked) { status = "storage-full"; reason = "Local stockpile cannot accept the full production cycle."; }
+          else {
+            for (const [resource, amount] of Object.entries(requiredInputs)) { inventory[resource] = Math.max(0, (inventory[resource] || 0) - amount); lastInputs[resource] = amount; }
+            for (const [resource, amount] of Object.entries(desired)) {
+              inventory[resource] = Math.min(STOCKPILE_LIMIT, (inventory[resource] || 0) + amount);
+              lastOutputs[resource] = amount; summary.production[resource] = (summary.production[resource] || 0) + amount;
+              ownerSummary.production[resource] = (ownerSummary.production[resource] || 0) + amount;
+            }
+            status = "operating"; reason = active + "/" + capacity + " local workers active; output stored on " + territory.name + ".";
+            summary.operating++; ownerSummary.operating++;
+          }
+        }
+        summary.workers += active; ownerSummary.workers += active;
+        ledger.lastTurn = state.turn; ledger.status = status; ledger.reason = reason.slice(0, 160);
+        ledger.assignedWorkers = assigned; ledger.activeWorkers = active; ledger.staffingPercent = Math.round(staffing * 100);
+        ledger.lastInputs = lastInputs; ledger.lastOutputs = lastOutputs;
+        for (const key of FACILITY_LEDGER_INPUT_KEYS) ledger.totalInputs[key] = safeInt((ledger.totalInputs[key] || 0) + lastInputs[key]);
+        for (const key of FACILITY_LEDGER_OUTPUT_KEYS) ledger.totalOutputs[key] = safeInt((ledger.totalOutputs[key] || 0) + lastOutputs[key]);
+        facility.ledger = ledger;
+        if (status === "shortage" || status === "storage-full") summary.shortages++;
+      }
+    }
+    return summary;
+  }
+  function rivalFacilityTypeFor(state, rival, territory) {
+    const stock = territory.stockpile || createStockpile();
+    const facilities = (state.world?.rivalFacilities || []).filter(item => item.ownerId === rival.id && item.territoryId === territory.id);
+    const count = type => facilities.filter(item => item.type === type).length;
+    if (rival.resources.food < Math.ceil(rival.population / 12) + 18 && count("farm") < 2) return "farm";
+    if (rival.economicPriority === "agriculture") return count("farm") < 3 ? "farm" : "market";
+    if (rival.economicPriority === "commerce") return count("market") < 3 ? "market" : "farm";
+    if (rival.economicPriority === "research") return count("academy") < 2 ? "academy" : "farm";
+    if (rival.economicPriority === "extraction") return (stock.ore || 0) < 24 && count("mine") < 2 ? "mine" : "workshop";
+    if (rival.economicPriority === "industry") {
+      if ((stock.materials || 0) < 18 && count("workshop") < 2) return "workshop";
+      if ((stock.ore || 0) < 14 && count("mine") < 2) return "mine";
+      if ((stock.power || 0) < 10 && count("power") < 2) return "power";
+      return count("factory") < 2 ? "factory" : "market";
+    }
+    if (rival.economicPriority === "defense") return count("power") < 2 ? "power" : "workshop";
+    return "market";
+  }
+  function createRivalFacility(state, rival, territory, type) {
+    if (!RIVAL_FACILITY_TYPES.includes(type)) throw new Error("Rival facility type is invalid.");
+    const existing = [...(state.world?.rivalFacilities || []), ...(state.world?.placedBuildings || [])].filter(item => item.territoryId === territory.id);
+    const point = rivalFacilityPosition(territory, existing.length, existing, state.seed);
+    if (!validRemoteCitizenPoint(point, territory) || existing.some(item => Math.hypot(point.x - item.x, point.z - item.z) < 1.45)) return null;
+    const facility = { id: "rival-facility-" + rival.id + "-" + territory.id + "-" + state.turn + "-" + (state.world.rivalFacilities.length + 1),
+      ownerId: rival.id, territoryId: territory.id, type, x: point.x, z: point.z, level: 1, operational: true,
+      priority: type === "farm" && rival.resources.food < 60 ? 2 : 1, ledger: createFacilityLedger() };
+    state.world.rivalFacilities.push(facility);
+    return facility;
+  }
+  function developRivalFacilityInfrastructure(state, rival, owned, summary) {
+    const facilities = state.world.rivalFacilities || (state.world.rivalFacilities = []);
+    if (state.turn % 6 === 0) {
+      const upgrade = facilities.filter(item => item.ownerId === rival.id && owned.some(territory => territory.id === item.territoryId) && item.level < 3 && item.ledger?.status === "operating")
+        .sort((a, b) => (b.ledger.activeWorkers || 0) - (a.ledger.activeWorkers || 0) || a.level - b.level || a.id.localeCompare(b.id))[0];
+      if (upgrade) {
+        const cost = { materials: Math.ceil(BUILDINGS[upgrade.type].cost.materials * .55 * upgrade.level), credits: Math.ceil(BUILDINGS[upgrade.type].cost.credits * .55 * upgrade.level) };
+        if (rival.resources.materials >= cost.materials && rival.resources.credits >= cost.credits) {
+          rival.resources.materials -= cost.materials; rival.resources.credits -= cost.credits; upgrade.level++;
+          upgrade.ledger.status = "idle"; upgrade.ledger.reason = "Upgraded to level " + upgrade.level + "; awaiting the next production cycle.";
+          upgrade.ledger.lastTurn = state.turn; upgrade.ledger.assignedWorkers = 0; upgrade.ledger.activeWorkers = 0; upgrade.ledger.staffingPercent = 0;
+          upgrade.ledger.lastInputs = emptyFacilityAmounts(FACILITY_LEDGER_INPUT_KEYS); upgrade.ledger.lastOutputs = emptyFacilityAmounts(FACILITY_LEDGER_OUTPUT_KEYS);
+          summary.facilitiesUpgraded++; rival.activity = "Upgraded a " + BUILDINGS[upgrade.type].name.toLowerCase() + " to level " + upgrade.level;
+          rememberRival(rival, state.turn, "facility-upgrade", rival.activity);
+          addEvent(state, rival.name + " upgraded a local " + BUILDINGS[upgrade.type].name.toLowerCase() + " to level " + upgrade.level + ".", "economy");
+          return;
+        }
+      }
+    }
+    if (state.turn % 3 !== 0 || rival.stability < 35 || rival.resources.food < 25) return;
+    const rivalFacilities = facilities.filter(item => item.ownerId === rival.id);
+    const limit = Math.min(10, owned.length * 4);
+    if (rivalFacilities.length >= limit) return;
+    const territory = owned.filter(item => rivalFacilities.filter(facility => facility.territoryId === item.id).length < 4)
+      .sort((a, b) => rivalFacilities.filter(f => f.territoryId === a.id).length - rivalFacilities.filter(f => f.territoryId === b.id).length || b.development - a.development || a.id.localeCompare(b.id))[0];
+    if (!territory) return;
+    const type = rivalFacilityTypeFor(state, rival, territory), cost = BUILDINGS[type].cost;
+    if (rival.resources.materials < cost.materials || rival.resources.credits < cost.credits) return;
+    const facility = createRivalFacility(state, rival, territory, type);
+    if (!facility) return;
+    rival.resources.materials -= cost.materials; rival.resources.credits -= cost.credits;
+    summary.facilitiesBuilt++; rival.activity = "Built a " + BUILDINGS[type].name.toLowerCase() + " in " + territory.name;
+    rememberRival(rival, state.turn, "facility-construction", rival.activity);
+    addEvent(state, rival.name + " constructed a local " + BUILDINGS[type].name.toLowerCase() + " on " + territory.name + ".", "economy");
+  }
   function developRivalTerritories(state) {
     const routes = state.world.shippingRoutes || (state.world.shippingRoutes = []);
-    const summary = { harborsBuilt: 0, extractionSitesOpened: 0, routesOpened: 0, settlementsExpanded: 0 };
+    const summary = { harborsBuilt: 0, extractionSitesOpened: 0, routesOpened: 0, settlementsExpanded: 0, facilitiesBuilt: 0, facilitiesUpgraded: 0 };
     for (const rival of Object.values(state.rivals || {})) {
       const owned = (state.world.territories || []).filter(territory => territory.owner === rival.id);
       if (!owned.length) continue;
@@ -2336,7 +2514,9 @@
       }
       if (state.turn % 4 === 0 && rival.stability >= 40 && rival.resources.food >= 25 &&
           rival.resources.materials >= 45 && rival.resources.credits >= 70) {
-        const settlement = owned.filter(territory => territory.id !== "home" && territory.development < 100)
+        const settlement = owned.filter(territory => territory.id !== "home" && territory.development < 100 &&
+          (state.world.rivalFacilities || []).some(facility => facility.ownerId === rival.id && facility.territoryId === territory.id && (facility.ledger?.activeWorkers || 0) > 0) &&
+          ((territory.stockpile?.food || 0) + rival.resources.food >= 25))
           .sort((a, b) => a.development - b.development || b.population - a.population || a.id.localeCompare(b.id))[0];
         if (settlement) {
           rival.resources.materials -= 45;
@@ -2350,6 +2530,7 @@
             " on " + settlement.name + " to a " + profile.tier.toLowerCase() + ".", "economy");
         }
       }
+      developRivalFacilityInfrastructure(state, rival, owned, summary);
       const ports = owned.filter(territory => territory.harborLevel > 0);
       const rivalRoutes = routes.filter(route => (route.ownerId || "player") === rival.id);
       if (ports.length < 2 || rivalRoutes.length >= 3 || routes.length >= 50 ||
@@ -2393,6 +2574,29 @@
           break;
         }
         if (opened) break;
+      }
+      if (!opened) {
+        const stockSources = ports.flatMap(source => SHIPPING_RESOURCES.map(resource => ({ source, resource, stock: source.stockpile?.[resource] || 0 })))
+          .filter(item => item.stock >= 20).sort((a, b) => b.stock - a.stock || a.source.id.localeCompare(b.source.id) || a.resource.localeCompare(b.resource));
+        for (const candidate of stockSources) {
+          const destinations = ports.filter(item => item.id !== candidate.source.id)
+            .sort((a, b) => Math.hypot(a.x - candidate.source.x, a.z - candidate.source.z) - Math.hypot(b.x - candidate.source.x, b.z - candidate.source.z) || a.id.localeCompare(b.id));
+          for (const destination of destinations) {
+            if (routes.some(route => (route.ownerId || "player") === rival.id && route.sourceId === candidate.source.id && route.destinationId === destination.id && route.resource === candidate.resource)) continue;
+            if (rival.resources.materials < 20 || rival.resources.credits < 35) break;
+            const distance = Math.hypot(destination.x - candidate.source.x, destination.z - candidate.source.z);
+            const travelTurns = clamp(Math.ceil(distance / 18) - (rival.technologies.includes("logistics") ? 1 : 0), 1, 5);
+            rival.resources.materials -= 20; rival.resources.credits -= 35;
+            routes.push({ id: "rival-" + rival.id + "-" + state.turn + "-" + (routes.length + 1), ownerId: rival.id,
+              sourceId: candidate.source.id, destinationId: destination.id, resource: candidate.resource,
+              capacity: shippingRouteCapacity(candidate.source, destination), travelTurns, status: "active", inTransit: null,
+              createdTurn: state.turn, loadedTotal: 0, deliveredTotal: 0, lastLoadedTurn: null, lastDeliveredTurn: null });
+            summary.routesOpened++; rememberRival(rival, state.turn, "facility-shipping", "Opened a " + candidate.resource + " route from local facility stock.");
+            addEvent(state, rival.name + " opened a " + candidate.resource + " cargo route from " + candidate.source.name + " to " + destination.name + ".", "economy");
+            opened = true; break;
+          }
+          if (opened) break;
+        }
       }
     }
     return summary;
@@ -3163,6 +3367,7 @@
     for (const [resource, amount] of Object.entries(facilityPlan.production)) output[resource] += amount;
     for (const [resource, amount] of Object.entries(facilityPlan.inputs)) industry.inputs[resource] = (industry.inputs[resource] || 0) + amount;
     processRivalResourceSites(state);
+    processRivalFacilities(state);
     const shipping = processShippingRoutes(state);
     for (const [resource, amount] of Object.entries(shipping.production)) output[resource] += amount;
     output.logistics += shipping.activeRoutes + passengerTransport.activeRoutes;
@@ -3312,6 +3517,8 @@
                 captured.counterattackStatus = retreatingForce > 0 ? "available" : "unavailable";
                 captured.owner = "player";
                 clearEmploymentForTerritory(state, captured.id);
+                const capturedFacilityCount = transferRivalFacilitiesToPlayer(state, captured.id);
+                if (capturedFacilityCount) addEvent(state, capturedFacilityCount + " rival economic facilities transferred to your construction roster.", "economy");
                 captured.claimedTurn = state.turn;
                 captured.development = Math.min(100, captured.development + 5);
                 for (const route of state.world.shippingRoutes || []) {
@@ -3451,9 +3658,9 @@
   }
 
   return {
-    SAVE_VERSION, RESOURCE_LIMIT, RESOURCE_SITE_COST, RESOURCE_SITE_OUTPUT, RESOURCE_SITE_TYPES, SHIPPING_RESOURCES, INTERNATIONAL_TRADE_RESOURCES, INTERNATIONAL_TRADE_TARIFFS, STOCKPILE_LIMIT, PASSENGER_ROUTE_COST, PASSENGER_ROUTE_LIMIT, PASSENGER_ROUTE_UPKEEP, RENEWABLE_POWER_OUTPUT, GARRISON_RECRUIT_COST, MILITARY_UPKEEP_PER_UNIT, GARRISON_MANPOWER_PER_UNIT, MAX_FORTIFICATION_LEVEL, BUILDINGS, TECHNOLOGIES, CAMPAIGNS, CREATOR_EFFECTS, CREATOR_COMMISSION_COST, MAX_COMMISSIONED_CREATIONS,
+    SAVE_VERSION, RESOURCE_LIMIT, RESOURCE_SITE_COST, RESOURCE_SITE_OUTPUT, RESOURCE_SITE_TYPES, SHIPPING_RESOURCES, INTERNATIONAL_TRADE_RESOURCES, INTERNATIONAL_TRADE_TARIFFS, STOCKPILE_LIMIT, PASSENGER_ROUTE_COST, PASSENGER_ROUTE_LIMIT, PASSENGER_ROUTE_UPKEEP, RENEWABLE_POWER_OUTPUT, GARRISON_RECRUIT_COST, MILITARY_UPKEEP_PER_UNIT, GARRISON_MANPOWER_PER_UNIT, MAX_FORTIFICATION_LEVEL, BUILDINGS, TECHNOLOGIES, CAMPAIGNS, RIVAL_FACILITY_TYPES, CREATOR_EFFECTS, CREATOR_COMMISSION_COST, MAX_COMMISSIONED_CREATIONS,
     MAX_CREATOR_PUBLICATIONS, MAX_CREATOR_ROYALTY_PER_USE,
-    createInitialState, validateSave, migrateSave, createCitizens, createRemoteCitizens, updateCitizens, updateRemoteCitizens, assignCitizenDestination, completeCitizenJourney, assignRemoteCitizenDestination, completeRemoteCitizenJourney, facilityIdForPlacement, employmentSnapshot, assignCitizenEmployment, unassignCitizenEmployment, createTerritories, createResourceDeposits, resourceSiteEffects, developResourceSite, setResourceSiteOperational, territoryClaimCost, claimTerritory, territoryEffects, expandRivals, developRivalTerritories, settlementProfile, processRivalResourceSites, upgradeHarbor, garrisonCapacity, fortificationCost, territoryDefenseStrength, militaryEffects, recruitGarrison, buildFortification, developRivalMilitary, planRivalCounterattacks, COUNTERATTACK_WINDOW, COUNTERATTACK_COST, createShippingRoute, createInternationalTradeRoute, shippingRouteCapacity, shippingEffects, processShippingRoutes, passengerRouteCapacity, createPassengerRoute, passengerRouteEffects, processPassengerRoutes, productionFor, build, placeWorldBuilding, setFacilityOperational, setFacilityPriority, placeWorldDistrict, placeWorldRoad, trade,
+    createInitialState, validateSave, migrateSave, createCitizens, createRemoteCitizens, updateCitizens, updateRemoteCitizens, assignCitizenDestination, completeCitizenJourney, assignRemoteCitizenDestination, completeRemoteCitizenJourney, facilityIdForPlacement, employmentSnapshot, assignCitizenEmployment, unassignCitizenEmployment, createTerritories, createResourceDeposits, createRivalFacilities, processRivalFacilities, transferRivalFacilitiesToPlayer, resourceSiteEffects, developResourceSite, setResourceSiteOperational, territoryClaimCost, claimTerritory, territoryEffects, expandRivals, developRivalTerritories, settlementProfile, processRivalResourceSites, upgradeHarbor, garrisonCapacity, fortificationCost, territoryDefenseStrength, militaryEffects, recruitGarrison, buildFortification, developRivalMilitary, planRivalCounterattacks, COUNTERATTACK_WINDOW, COUNTERATTACK_COST, createShippingRoute, createInternationalTradeRoute, shippingRouteCapacity, shippingEffects, processShippingRoutes, passengerRouteCapacity, createPassengerRoute, passengerRouteEffects, processPassengerRoutes, productionFor, build, placeWorldBuilding, setFacilityOperational, setFacilityPriority, placeWorldDistrict, placeWorldRoad, trade,
     research, sendGift, offerTreaty, declareConflict, makePeace, registerCreation, commissionCreation, withdrawCreation, creatorEffects, creatorEffectFor,
     creatorProgress, creatorProfiles, creatorDemand, districtEffects, roadEffects, nationalPopulationFor, syncNationalPopulation,
     deleteCreation, advanceTurn, resolveWorldEvent, worldEventInfo, campaignObjectiveValue,
