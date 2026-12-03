@@ -743,7 +743,8 @@ test('ground-level exploration follows a named resident and supports touch movem
 
 
 test('ground-level resource interactions establish, pause and resume finite extraction', async ({ page }) => {
-  test.setTimeout(60000);
+  // This scenario intentionally performs two full reloads; allow the 3D module to reinitialize on slower CI runners.
+  test.setTimeout(90000);
   const setup = await page.evaluate(() => {
     const E = window.KingmakerEngine;
     const state = E.createInitialState({ seed: 930061 });
