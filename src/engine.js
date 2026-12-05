@@ -834,7 +834,7 @@
     if (normalized.world.rivalFacilities.length > 10000 || normalized.world.rivalFacilities.some(facility => {
       const territory = territoryById.get(facility?.territoryId);
       if (!facility || typeof facility.id !== "string" || !facility.id || facility.id.length > 96 || rivalFacilityIds.has(facility.id) ||
-          !Object.hasOwn(normalized.rivals || {}, facility.ownerId) || !territory || territory.id === "home" ||
+          !Object.hasOwn(normalized.rivals || {}, facility.ownerId) || !territory || territory.id === "home" || territory.owner !== facility.ownerId ||
           !RIVAL_FACILITY_TYPES.includes(facility.type) || !validRemoteCitizenPoint(facility, territory) ||
           !Number.isInteger(facility.level) || facility.level < 1 || facility.level > 3 || typeof facility.operational !== "boolean" ||
           !Number.isInteger(facility.priority) || facility.priority < 0 || facility.priority > 2 ||
