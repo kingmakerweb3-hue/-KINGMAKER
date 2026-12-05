@@ -3226,6 +3226,20 @@ test("captured rival facilities transfer their levels and ledgers into player ow
   assert.equal(Engine.validateSave(state).schemaVersion, Engine.SAVE_VERSION);
 });
 
+test("save validation rejects rival facilities whose territory ownership has changed", () => {
+  const state = Engine.createInitialState({ seed: 42018 });
+  const save = JSON.parse(Engine.exportSave(state));
+  const facility = save.world.rivalFacilities[0];
+  const territory = save.world.territories.find(item => item.id === facility.territoryId);
+  assert.equal(territory.owner, facility.ownerId);
+
+  territory.owner = "player";
+  assert.throws(() => Engine.validateSave(save), /Rival facility data is invalid/);
+
+  territory.owner = "unclaimed";
+  assert.throws(() => Engine.validateSave(save), /Rival facility data is invalid/);
+});
+
 test("schema 23 saves migrate rival facilities and level-one placement defaults", () => {
   const state = Engine.createInitialState({ seed: 42015 });
   Engine.placeWorldBuilding(state, "market", { x: 6, z: 6, territoryId: "home" });
