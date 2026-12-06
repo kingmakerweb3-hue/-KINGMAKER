@@ -2306,7 +2306,13 @@ test("a rival counterattack can retake an island and transfer residents back wit
     z: Number((target.z + target.radius * 0.12).toFixed(2)),
     territoryId: target.id
   });
+  const abandonedTransport = Engine.placeWorldBuilding(state, "transport", {
+    x: Number((target.x + target.radius * 0.18).toFixed(2)),
+    z: Number((target.z - target.radius * 0.3).toFixed(2)),
+    territoryId: target.id
+  });
   const playerFarmCountBeforeRetake = state.buildings.farm;
+  const playerTransportCountBeforeRetake = state.buildings.transport;
   const rivalFarmCountBeforeRetake = rival.buildings.farm;
   Engine.syncNationalPopulation(state);
   const populationBefore = rival.population;
@@ -2340,7 +2346,12 @@ test("a rival counterattack can retake an island and transfer residents back wit
   assert.equal(target.counterattackStatus, "retaken");
   assert.equal(target.garrison, 1);
   assert.ok(rival.population > populationBefore);
-  assert.equal(state.world.placedBuildings.some(item => item.territoryId === target.id && item.type === "farm"), false);
+  assert.equal(state.world.placedBuildings.some(item => item.territoryId === target.id), false);
+  assert.equal(state.world.rivalFacilities.some(item =>
+    item.territoryId === target.id && item.type === "transport"
+  ), false);
+  assert.equal(state.buildings.transport, playerTransportCountBeforeRetake - 1);
+  assert.ok(abandonedTransport);
   const recoveredFarm = state.world.rivalFacilities.find(item =>
     item.territoryId === target.id && item.type === "farm" &&
     item.x === capturedFarm.x && item.z === capturedFarm.z
