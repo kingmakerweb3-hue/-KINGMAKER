@@ -1578,6 +1578,37 @@
     state.world.rivalFacilities = (state.world.rivalFacilities || []).filter(facility => facility.territoryId !== territoryId);
     return transferred.length;
   }
+  function transferPlayerFacilitiesToRival(state, territoryId, rival) {
+    const placements = state.world?.placedBuildings || [];
+    const transferred = placements.filter(item =>
+      (item.territoryId || "home") === territoryId && RIVAL_FACILITY_TYPES.includes(item.type)
+    );
+    if (!transferred.length) return 0;
+    const existingIds = new Set((state.world.rivalFacilities || []).map(item => item.id));
+    for (const placement of transferred) {
+      const level = Number.isInteger(placement.level) ? clamp(placement.level, 1, 3) : 1;
+      let suffix = 1;
+      let id;
+      do {
+        id = "rival-facility-" + rival.id + "-" + territoryId + "-recaptured-" + suffix++;
+      } while (existingIds.has(id));
+      existingIds.add(id);
+      state.world.rivalFacilities.push({
+        id, ownerId: rival.id, territoryId, type: placement.type,
+        x: placement.x, z: placement.z, level,
+        operational: placement.operational !== false,
+        priority: Number.isInteger(placement.priority) ? clamp(placement.priority, 0, 2) : 1,
+        ledger: createFacilityLedger()
+      });
+      state.buildings[placement.type] = Math.max(0,
+        safeInt(state.buildings[placement.type], 0, 10_000) - level);
+      rival.buildings[placement.type] = Math.min(10_000,
+        safeInt(rival.buildings[placement.type], 0, 10_000) + level);
+    }
+    const transferredSet = new Set(transferred);
+    state.world.placedBuildings = placements.filter(item => !transferredSet.has(item));
+    return transferred.length;
+  }
   function clearEmploymentForTerritory(state, territoryId) {
     for (const citizen of employmentResidents(state)) {
       if (citizen.employment?.territoryId !== territoryId) continue;
@@ -3578,6 +3609,8 @@
             rival.population = Math.min(RESOURCE_LIMIT, rival.population + populationTransferred);
             clearEmploymentForTerritory(state, defendedTerritory.id);
             defendedTerritory.owner = rival.id;
+            const recapturedFacilities = transferPlayerFacilitiesToRival(state, defendedTerritory.id, rival);
+            if (recapturedFacilities) addEvent(state, rival.name + " recovered " + recapturedFacilities + " facilities on " + defendedTerritory.name + ".", "economy");
             defendedTerritory.claimedTurn = state.turn;
             defendedTerritory.lastLostOwnerId = "player";
             defendedTerritory.lastLostTurn = state.turn;
