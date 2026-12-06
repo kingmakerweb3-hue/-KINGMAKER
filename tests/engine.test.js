@@ -2299,6 +2299,15 @@ test("a rival counterattack can retake an island and transfer residents back wit
   target.lastLostTurn = state.turn - 1;
   target.counterattackStatus = "available";
   target.counterattackForce = 3;
+  state.resources.materials = 1000;
+  state.resources.credits = 2000;
+  const capturedFarm = Engine.placeWorldBuilding(state, "farm", {
+    x: Number((target.x + target.radius * 0.18).toFixed(2)),
+    z: Number((target.z + target.radius * 0.12).toFixed(2)),
+    territoryId: target.id
+  });
+  const playerFarmCountBeforeRetake = state.buildings.farm;
+  const rivalFarmCountBeforeRetake = rival.buildings.farm;
   Engine.syncNationalPopulation(state);
   const populationBefore = rival.population;
   rival.relation = -65;
@@ -2331,6 +2340,19 @@ test("a rival counterattack can retake an island and transfer residents back wit
   assert.equal(target.counterattackStatus, "retaken");
   assert.equal(target.garrison, 1);
   assert.ok(rival.population > populationBefore);
+  assert.equal(state.world.placedBuildings.some(item => item.territoryId === target.id && item.type === "farm"), false);
+  const recoveredFarm = state.world.rivalFacilities.find(item =>
+    item.territoryId === target.id && item.type === "farm" &&
+    item.x === capturedFarm.x && item.z === capturedFarm.z
+  );
+  assert.ok(recoveredFarm);
+  assert.equal(recoveredFarm.ownerId, rival.id);
+  assert.equal(recoveredFarm.level, capturedFarm.level);
+  assert.equal(recoveredFarm.operational, capturedFarm.operational);
+  assert.equal(recoveredFarm.priority, capturedFarm.priority);
+  assert.equal(recoveredFarm.ledger.status, "idle");
+  assert.equal(state.buildings.farm, playerFarmCountBeforeRetake - 1);
+  assert.equal(rival.buildings.farm, rivalFarmCountBeforeRetake + 1);
   assert.equal(state.nation.population, Engine.nationalPopulationFor(state));
   assert.equal(route.status, "paused");
   assert.ok(route.inTransit && route.inTransit.amount === 5 && route.inTransit.remainingTurns === 1);
