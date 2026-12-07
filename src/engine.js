@@ -1572,7 +1572,9 @@
     for (const facility of transferred) {
       const level = Number.isInteger(facility.level) ? clamp(facility.level, 1, 3) : 1;
       state.world.placedBuildings.push({ type: facility.type, x: facility.x, z: facility.z, territoryId,
-        level, operational: true, priority: 1, ledger: createFacilityLedger() });
+        level, operational: facility.operational !== false,
+        priority: Number.isInteger(facility.priority) ? clamp(facility.priority, 0, 2) : 1,
+        ledger: createFacilityLedger() });
       state.buildings[facility.type] = Math.min(10_000, safeInt(state.buildings[facility.type], 0, 10_000) + level);
     }
     state.world.rivalFacilities = (state.world.rivalFacilities || []).filter(facility => facility.territoryId !== territoryId);
