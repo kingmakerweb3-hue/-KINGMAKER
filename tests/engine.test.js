@@ -3250,7 +3250,7 @@ test("captured rival facilities transfer their levels and ledgers into player ow
   const previousOwner = state.rivals.aurelia;
   original.forEach((facility, index) => {
     facility.level = index === 0 ? 2 : 1;
-    previousOwner.buildings[facility.type] = safeInt(previousOwner.buildings[facility.type], 0, 10_000) + facility.level - 1;
+    previousOwner.buildings[facility.type] = (previousOwner.buildings[facility.type] || 0) + facility.level - 1;
     facility.operational = index !== 0;
     facility.priority = index === 0 ? 2 : 0;
   });
