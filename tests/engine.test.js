@@ -3247,11 +3247,14 @@ test("captured rival facilities transfer their levels and ledgers into player ow
   const state = Engine.createInitialState({ seed: 42014 });
   const territory = state.world.territories.find(item => item.owner === "aurelia");
   const original = state.world.rivalFacilities.filter(item => item.territoryId === territory.id);
+  const previousOwner = state.rivals.aurelia;
   original.forEach((facility, index) => {
     facility.level = index === 0 ? 2 : 1;
+    previousOwner.buildings[facility.type] = (previousOwner.buildings[facility.type] || 0) + facility.level - 1;
     facility.operational = index !== 0;
     facility.priority = index === 0 ? 2 : 0;
   });
+  const rivalBuildingsBefore = { ...previousOwner.buildings };
   territory.owner = "player"; territory.claimedTurn = state.turn;
   Engine.syncNationalPopulation(state);
   const transferred = Engine.transferRivalFacilitiesToPlayer(state, territory.id);
@@ -3263,6 +3266,13 @@ test("captured rival facilities transfer their levels and ledgers into player ow
   assert.deepEqual(captured.map(item => item.level), original.map(item => item.level));
   assert.deepEqual(captured.map(item => item.operational), original.map(item => item.operational));
   assert.deepEqual(captured.map(item => item.priority), original.map(item => item.priority));
+  const transferredLevels = original.reduce((totals, facility) => {
+    totals[facility.type] = (totals[facility.type] || 0) + facility.level;
+    return totals;
+  }, {});
+  for (const [type, level] of Object.entries(transferredLevels)) {
+    assert.equal(previousOwner.buildings[type], Math.max(0, rivalBuildingsBefore[type] - level), type);
+  }
   assert.ok(captured.every(item => item.ledger.status === "idle"));
   assert.equal(Engine.validateSave(state).schemaVersion, Engine.SAVE_VERSION);
 });
