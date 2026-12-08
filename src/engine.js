@@ -1576,6 +1576,9 @@
         priority: Number.isInteger(facility.priority) ? clamp(facility.priority, 0, 2) : 1,
         ledger: createFacilityLedger() });
       state.buildings[facility.type] = Math.min(10_000, safeInt(state.buildings[facility.type], 0, 10_000) + level);
+      const previousOwner = state.rivals?.[facility.ownerId];
+      if (previousOwner) previousOwner.buildings[facility.type] = Math.max(0,
+        safeInt(previousOwner.buildings[facility.type], 0, 10_000) - level);
     }
     state.world.rivalFacilities = (state.world.rivalFacilities || []).filter(facility => facility.territoryId !== territoryId);
     return transferred.length;
