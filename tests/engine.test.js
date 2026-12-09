@@ -2024,6 +2024,15 @@ test("winning a territorial campaign transfers the island, residents and infrast
     loadedTotal: 8, deliveredTotal: 0, lastLoadedTurn: state.turn, lastDeliveredTurn: null
   };
   state.world.shippingRoutes.push(rivalRoute);
+  const originalOwner = target.owner;
+  target.owner = "player";
+  target.harborLevel = 1;
+  state.world.territories.find(item => item.id === "home").harborLevel = 1;
+  const returningHome = Engine.createPassengerRoute(state, target.id, "home");
+  const continuingToIsland = Engine.createPassengerRoute(state, "home", target.id);
+  returningHome.inTransit = { passengers: 3, remainingTurns: 2, returning: false, citizenIds: [] };
+  continuingToIsland.inTransit = { passengers: 4, remainingTurns: 2, returning: false, citizenIds: [] };
+  target.owner = originalOwner;
   state.world.placedDistricts.push({ type: "agricultural", x: target.x + 0.2, z: target.z, radius: 2.6, territoryId: target.id });
   const deposit = state.world.resourceNodes.find(node => node.territoryId === target.id);
   deposit.resource = "Iron";
@@ -2042,6 +2051,10 @@ test("winning a territorial campaign transfers the island, residents and infrast
   assert.equal(target.stockpile.materials, 17);
   assert.equal(rivalRoute.status, "paused");
   assert.deepEqual(rivalRoute.inTransit, { amount: 8, remainingTurns: 2 });
+  assert.equal(returningHome.status, "paused");
+  assert.equal(returningHome.inTransit.returning, true);
+  assert.equal(continuingToIsland.status, "paused");
+  assert.equal(continuingToIsland.inTransit.returning, false);
   assert.equal(state.world.placedDistricts[0].territoryId, target.id);
   const homeAfterCampaign = state.world.territories.find(territory => territory.id === "home").population;
   assert.equal(state.nation.population, homeAfterCampaign + targetPopulation);
