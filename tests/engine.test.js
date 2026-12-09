@@ -2024,15 +2024,18 @@ test("winning a territorial campaign transfers the island, residents and infrast
     loadedTotal: 8, deliveredTotal: 0, lastLoadedTurn: state.turn, lastDeliveredTurn: null
   };
   state.world.shippingRoutes.push(rivalRoute);
-  const originalOwner = target.owner;
+  const originalOwner = target.owner, secondOwner = secondPort.owner;
   target.owner = "player";
+  secondPort.owner = "player";
   target.harborLevel = 1;
+  secondPort.harborLevel = 1;
   state.world.territories.find(item => item.id === "home").harborLevel = 1;
-  const returningHome = Engine.createPassengerRoute(state, target.id, "home");
-  const continuingToIsland = Engine.createPassengerRoute(state, "home", target.id);
-  returningHome.inTransit = { passengers: 3, remainingTurns: 2, returning: false, citizenIds: [] };
-  continuingToIsland.inTransit = { passengers: 4, remainingTurns: 2, returning: false, citizenIds: [] };
+  const returningHome = Engine.createPassengerRoute(state, target.id, secondPort.id);
+  const continuingToIsland = Engine.createPassengerRoute(state, secondPort.id, target.id);
+  returningHome.inTransit = { passengers: 3, remainingTurns: 5, returning: false, citizenIds: [] };
+  continuingToIsland.inTransit = { passengers: 4, remainingTurns: 5, returning: false, citizenIds: [] };
   target.owner = originalOwner;
+  secondPort.owner = secondOwner;
   state.world.placedDistricts.push({ type: "agricultural", x: target.x + 0.2, z: target.z, radius: 2.6, territoryId: target.id });
   const deposit = state.world.resourceNodes.find(node => node.territoryId === target.id);
   deposit.resource = "Iron";
