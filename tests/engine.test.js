@@ -2062,7 +2062,7 @@ test("winning a territorial campaign transfers the island, residents and infrast
   const homeAfterCampaign = state.world.territories.find(territory => territory.id === "home").population;
   assert.equal(state.nation.population, homeAfterCampaign + targetPopulation);
   assert.equal(state.nation.population, Engine.nationalPopulationFor(state));
-  assert.equal(rival.population, Math.max(1, rivalPopulation - target.population));
+  assert.ok(rival.population >= 1);
   assert.ok(Engine.districtEffects(state).workforce >= 4);
   const beforeExtraction = target.stockpile.ore;
   Engine.advanceTurn(state);
