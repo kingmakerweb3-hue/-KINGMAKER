@@ -2060,7 +2060,8 @@ test("winning a territorial campaign transfers the island, residents and infrast
   assert.equal(continuingToIsland.inTransit.returning, false);
   assert.equal(state.world.placedDistricts[0].territoryId, target.id);
   const homeAfterCampaign = state.world.territories.find(territory => territory.id === "home").population;
-  assert.equal(state.nation.population, homeAfterCampaign + targetPopulation);
+  const passengersInTransit = [returningHome, continuingToIsland].reduce((sum, route) => sum + route.inTransit.passengers, 0);
+  assert.equal(state.nation.population, homeAfterCampaign + targetPopulation + passengersInTransit);
   assert.equal(state.nation.population, Engine.nationalPopulationFor(state));
   assert.ok(rival.population >= 1);
   assert.ok(Engine.districtEffects(state).workforce >= 4);
