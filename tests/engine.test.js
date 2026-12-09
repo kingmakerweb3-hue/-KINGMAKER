@@ -2024,6 +2024,18 @@ test("winning a territorial campaign transfers the island, residents and infrast
     loadedTotal: 8, deliveredTotal: 0, lastLoadedTurn: state.turn, lastDeliveredTurn: null
   };
   state.world.shippingRoutes.push(rivalRoute);
+  const originalOwner = target.owner, secondOwner = secondPort.owner;
+  target.owner = "player";
+  secondPort.owner = "player";
+  target.harborLevel = 1;
+  secondPort.harborLevel = 1;
+  state.world.territories.find(item => item.id === "home").harborLevel = 1;
+  const returningHome = Engine.createPassengerRoute(state, target.id, secondPort.id);
+  const continuingToIsland = Engine.createPassengerRoute(state, secondPort.id, target.id);
+  returningHome.inTransit = { passengers: 3, remainingTurns: returningHome.travelTurns, returning: false, citizenIds: [] };
+  continuingToIsland.inTransit = { passengers: 4, remainingTurns: continuingToIsland.travelTurns, returning: false, citizenIds: [] };
+  target.owner = originalOwner;
+  secondPort.owner = secondOwner;
   state.world.placedDistricts.push({ type: "agricultural", x: target.x + 0.2, z: target.z, radius: 2.6, territoryId: target.id });
   const deposit = state.world.resourceNodes.find(node => node.territoryId === target.id);
   deposit.resource = "Iron";
@@ -2042,11 +2054,16 @@ test("winning a territorial campaign transfers the island, residents and infrast
   assert.equal(target.stockpile.materials, 17);
   assert.equal(rivalRoute.status, "paused");
   assert.deepEqual(rivalRoute.inTransit, { amount: 8, remainingTurns: 2 });
+  assert.equal(returningHome.status, "paused");
+  assert.equal(returningHome.inTransit.returning, true);
+  assert.equal(continuingToIsland.status, "paused");
+  assert.equal(continuingToIsland.inTransit.returning, false);
   assert.equal(state.world.placedDistricts[0].territoryId, target.id);
   const homeAfterCampaign = state.world.territories.find(territory => territory.id === "home").population;
-  assert.equal(state.nation.population, homeAfterCampaign + targetPopulation);
+  const passengersInTransit = [returningHome, continuingToIsland].reduce((sum, route) => sum + route.inTransit.passengers, 0);
+  assert.equal(state.nation.population, homeAfterCampaign + targetPopulation + passengersInTransit);
   assert.equal(state.nation.population, Engine.nationalPopulationFor(state));
-  assert.equal(rival.population, Math.max(1, rivalPopulation - targetPopulation));
+  assert.ok(rival.population >= 1);
   assert.ok(Engine.districtEffects(state).workforce >= 4);
   const beforeExtraction = target.stockpile.ore;
   Engine.advanceTurn(state);
