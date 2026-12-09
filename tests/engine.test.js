@@ -2032,8 +2032,8 @@ test("winning a territorial campaign transfers the island, residents and infrast
   state.world.territories.find(item => item.id === "home").harborLevel = 1;
   const returningHome = Engine.createPassengerRoute(state, target.id, secondPort.id);
   const continuingToIsland = Engine.createPassengerRoute(state, secondPort.id, target.id);
-  returningHome.inTransit = { passengers: 3, remainingTurns: 5, returning: false, citizenIds: [] };
-  continuingToIsland.inTransit = { passengers: 4, remainingTurns: 5, returning: false, citizenIds: [] };
+  returningHome.inTransit = { passengers: 3, remainingTurns: returningHome.travelTurns, returning: false, citizenIds: [] };
+  continuingToIsland.inTransit = { passengers: 4, remainingTurns: continuingToIsland.travelTurns, returning: false, citizenIds: [] };
   target.owner = originalOwner;
   secondPort.owner = secondOwner;
   state.world.placedDistricts.push({ type: "agricultural", x: target.x + 0.2, z: target.z, radius: 2.6, territoryId: target.id });
