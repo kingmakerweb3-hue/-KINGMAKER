@@ -1616,6 +1616,17 @@
     state.world.placedBuildings = placements.filter(item => (item.territoryId || "home") !== territoryId);
     return { transferred: transferable.length, abandoned: onCapturedIsland.length - transferable.length };
   }
+  function pausePassengerRoutesForTerritory(state, territoryId) {
+    const territories = new Map((state.world?.territories || []).map(item => [item.id, item]));
+    for (const route of state.world?.passengerRoutes || []) {
+      if (route.sourceId !== territoryId && route.destinationId !== territoryId) continue;
+      route.status = "paused";
+      if (!route.inTransit) continue;
+      const source = territories.get(route.sourceId), destination = territories.get(route.destinationId);
+      if (source?.owner === "player") route.inTransit.returning = true;
+      else if (destination?.owner === "player") route.inTransit.returning = false;
+    }
+  }
   function clearEmploymentForTerritory(state, territoryId) {
     for (const citizen of employmentResidents(state)) {
       if (citizen.employment?.territoryId !== territoryId) continue;
@@ -3593,6 +3604,7 @@
                 for (const route of state.world.shippingRoutes || []) {
                   if (route.sourceId === captured.id || route.destinationId === captured.id) route.status = "paused";
                 }
+                pausePassengerRoutesForTerritory(state, captured.id);
                 syncNationalPopulation(state);
                 addEvent(state, "Territorial victory: " + captured.name + " is now part of " + state.nation.name + ". " +
                   (retreatingForce ? retreatingForce + " former garrison unit" + (retreatingForce === 1 ? " escaped by sea; the rival may attempt one counterattack." : "s escaped by sea; the rival may attempt one counterattack.") : "The former garrison did not escape.") +
@@ -3629,16 +3641,7 @@
             for (const route of state.world.shippingRoutes || []) {
               if (route.sourceId === defendedTerritory.id || route.destinationId === defendedTerritory.id) route.status = "paused";
             }
-            for (const route of state.world.passengerRoutes || []) {
-              if (route.sourceId !== defendedTerritory.id && route.destinationId !== defendedTerritory.id) continue;
-              route.status = "paused";
-              if (route.inTransit) {
-                const source = state.world.territories.find(territory => territory.id === route.sourceId);
-                const destination = state.world.territories.find(territory => territory.id === route.destinationId);
-                if (source?.owner === "player") route.inTransit.returning = true;
-                else if (destination?.owner === "player") route.inTransit.returning = false;
-              }
-            }
+            pausePassengerRoutesForTerritory(state, defendedTerritory.id);
             syncNationalPopulation(state);
             rival.relation = -65;
             rival.stance = "Recovered lost territory";
