@@ -2384,6 +2384,8 @@ test("a rival counterattack can retake an island and transfer residents back wit
   assert.equal(state.nation.population, Engine.nationalPopulationFor(state));
   assert.equal(route.status, "paused");
   assert.ok(route.inTransit && route.inTransit.amount === 5 && route.inTransit.remainingTurns === 1);
+  assert.equal(route.loadedTotal, 5);
+  assert.equal(route.deliveredTotal, 0);
   assert.doesNotThrow(() => Engine.validateSave(JSON.parse(Engine.exportSave(state))));
 });
 
