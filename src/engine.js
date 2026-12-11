@@ -1618,6 +1618,12 @@
   }
   function pausePassengerRoutesForTerritory(state, territoryId) {
     const territories = new Map((state.world?.territories || []).map(item => [item.id, item]));
+    for (const route of state.world?.shippingRoutes || []) {
+      if (route.sourceId !== territoryId && route.destinationId !== territoryId) continue;
+      // Cargo already at sea remains in transit; the route must not load or
+      // deliver against a territory whose ownership has just changed.
+      route.status = "paused";
+    }
     for (const route of state.world?.passengerRoutes || []) {
       if (route.sourceId !== territoryId && route.destinationId !== territoryId) continue;
       route.status = "paused";
