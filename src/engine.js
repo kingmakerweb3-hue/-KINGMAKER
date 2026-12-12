@@ -1616,7 +1616,7 @@
     state.world.placedBuildings = placements.filter(item => (item.territoryId || "home") !== territoryId);
     return { transferred: transferable.length, abandoned: onCapturedIsland.length - transferable.length };
   }
-  function pausePassengerRoutesForTerritory(state, territoryId) {
+  function pauseTransportRoutesForTerritory(state, territoryId) {
     const territories = new Map((state.world?.territories || []).map(item => [item.id, item]));
     for (const route of state.world?.shippingRoutes || []) {
       if (route.sourceId !== territoryId && route.destinationId !== territoryId) continue;
@@ -3607,10 +3607,7 @@
                 if (capturedFacilityCount) addEvent(state, capturedFacilityCount + " rival economic facilities transferred to your construction roster.", "economy");
                 captured.claimedTurn = state.turn;
                 captured.development = Math.min(100, captured.development + 5);
-                for (const route of state.world.shippingRoutes || []) {
-                  if (route.sourceId === captured.id || route.destinationId === captured.id) route.status = "paused";
-                }
-                pausePassengerRoutesForTerritory(state, captured.id);
+                pauseTransportRoutesForTerritory(state, captured.id);
                 syncNationalPopulation(state);
                 addEvent(state, "Territorial victory: " + captured.name + " is now part of " + state.nation.name + ". " +
                   (retreatingForce ? retreatingForce + " former garrison unit" + (retreatingForce === 1 ? " escaped by sea; the rival may attempt one counterattack." : "s escaped by sea; the rival may attempt one counterattack.") : "The former garrison did not escape.") +
@@ -3644,10 +3641,7 @@
             defendedTerritory.counterattackForce = 0;
             defendedTerritory.garrison = Math.min(garrisonCapacity(defendedTerritory),
               Math.max(1, Math.floor((conflict.assaultGarrison || 1) / 2)));
-            for (const route of state.world.shippingRoutes || []) {
-              if (route.sourceId === defendedTerritory.id || route.destinationId === defendedTerritory.id) route.status = "paused";
-            }
-            pausePassengerRoutesForTerritory(state, defendedTerritory.id);
+            pauseTransportRoutesForTerritory(state, defendedTerritory.id);
             syncNationalPopulation(state);
             rival.relation = -65;
             rival.stance = "Recovered lost territory";
