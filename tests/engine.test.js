@@ -3384,6 +3384,7 @@ test("paused domestic cargo routes resume when both ports return to their owner'
   const [source, destination] = ports;
   for (const port of ports) {
     port.owner = "player";
+    port.claimedTurn = state.turn;
     port.harborLevel = 1;
   }
   state.resources.materials = 500;
