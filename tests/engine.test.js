@@ -3404,6 +3404,7 @@ test("paused domestic cargo routes resume when both ports return to their owner'
   assert.deepEqual(route.inTransit, { amount: 5, remainingTurns: 1 });
   assert.equal(route.loadedTotal, 5);
   assert.equal(route.deliveredTotal, 0);
+  Engine.syncNationalPopulation(state);
   assert.doesNotThrow(() => Engine.validateSave(JSON.parse(Engine.exportSave(state))));
 });
 
