@@ -3406,3 +3406,34 @@ test("paused domestic cargo routes resume when both ports return to their owner'
   assert.equal(route.deliveredTotal, 0);
   assert.doesNotThrow(() => Engine.validateSave(JSON.parse(Engine.exportSave(state))));
 });
+
+
+test("international cargo routes resume only after the trading partner regains its port", () => {
+  const state = Engine.createInitialState({ seed: 42019 });
+  const rivalId = "aurelia";
+  const rival = state.rivals[rivalId];
+  rival.relation = 35;
+  const rivalPort = state.world.territories.find(item => item.owner === rivalId);
+  rivalPort.harborLevel = 1;
+  Engine.offerTreaty(state, rivalId, "trade");
+  const route = Engine.createInternationalTradeRoute(
+    state, rivalId, "home", rivalPort.id, "food", 10
+  );
+  route.inTransit = { amount: 5, remainingTurns: 2 };
+  route.loadedTotal = 5;
+
+  // A territorial transfer removes the partner-controlled endpoint.
+  rivalPort.owner = "player";
+  Engine.processShippingRoutes(state);
+  assert.equal(route.status, "paused");
+  assert.deepEqual(route.inTransit, { amount: 5, remainingTurns: 2 });
+
+  // The same trade agreement becomes usable again when the partner regains its port.
+  rivalPort.owner = rivalId;
+  Engine.processShippingRoutes(state);
+  assert.equal(route.status, "active");
+  assert.deepEqual(route.inTransit, { amount: 5, remainingTurns: 1 });
+  assert.equal(route.loadedTotal, 5);
+  assert.equal(route.deliveredTotal, 0);
+  assert.doesNotThrow(() => Engine.validateSave(JSON.parse(Engine.exportSave(state))));
+});
