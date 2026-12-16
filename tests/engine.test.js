@@ -3469,3 +3469,33 @@ test("international cargo in transit stays paused after a trade agreement expire
   assert.equal(route.deliveredTotal, 0);
   assert.doesNotThrow(() => Engine.validateSave(JSON.parse(Engine.exportSave(state))));
 });
+
+test("international cargo pauses during a harbor outage and resumes without losing its manifest", () => {
+  const state = Engine.createInitialState({ seed: 42021 });
+  const rivalId = "aurelia";
+  const rival = state.rivals[rivalId];
+  rival.relation = 35;
+  const rivalPort = state.world.territories.find(item => item.owner === rivalId);
+  rivalPort.harborLevel = 1;
+  Engine.offerTreaty(state, rivalId, "trade");
+  const route = Engine.createInternationalTradeRoute(
+    state, rivalId, "home", rivalPort.id, "food", 10
+  );
+  route.inTransit = { amount: 9, remainingTurns: 4 };
+  route.loadedTotal = 9;
+
+  rivalPort.harborLevel = 0;
+  Engine.processShippingRoutes(state);
+  assert.equal(route.status, "paused");
+  assert.deepEqual(route.inTransit, { amount: 9, remainingTurns: 4 });
+  assert.equal(route.loadedTotal, 9);
+  assert.equal(route.deliveredTotal, 0);
+
+  rivalPort.harborLevel = 1;
+  Engine.processShippingRoutes(state);
+  assert.equal(route.status, "active");
+  assert.deepEqual(route.inTransit, { amount: 9, remainingTurns: 3 });
+  assert.equal(route.loadedTotal, 9);
+  assert.equal(route.deliveredTotal, 0);
+  assert.doesNotThrow(() => Engine.validateSave(JSON.parse(Engine.exportSave(state))));
+});
