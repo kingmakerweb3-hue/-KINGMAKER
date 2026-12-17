@@ -3481,20 +3481,22 @@ test("international cargo pauses during a harbor outage and resumes without losi
   const route = Engine.createInternationalTradeRoute(
     state, rivalId, "home", rivalPort.id, "food", 10
   );
-  route.inTransit = { amount: 9, remainingTurns: 4 };
+  // Keep the fixture valid even when this generated port pair is nearby.
+  route.travelTurns = Math.max(2, route.travelTurns);
+  route.inTransit = { amount: 9, remainingTurns: route.travelTurns };
   route.loadedTotal = 9;
 
   rivalPort.harborLevel = 0;
   Engine.processShippingRoutes(state);
   assert.equal(route.status, "paused");
-  assert.deepEqual(route.inTransit, { amount: 9, remainingTurns: 4 });
+  assert.deepEqual(route.inTransit, { amount: 9, remainingTurns: route.travelTurns });
   assert.equal(route.loadedTotal, 9);
   assert.equal(route.deliveredTotal, 0);
 
   rivalPort.harborLevel = 1;
   Engine.processShippingRoutes(state);
   assert.equal(route.status, "active");
-  assert.deepEqual(route.inTransit, { amount: 9, remainingTurns: 3 });
+  assert.deepEqual(route.inTransit, { amount: 9, remainingTurns: route.travelTurns - 1 });
   assert.equal(route.loadedTotal, 9);
   assert.equal(route.deliveredTotal, 0);
   assert.doesNotThrow(() => Engine.validateSave(JSON.parse(Engine.exportSave(state))));
