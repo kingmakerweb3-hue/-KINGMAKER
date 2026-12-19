@@ -6,9 +6,13 @@ on:
       - main
       - feature/island-resource-economy
       - 'feature/**'
+      - 'test/**'
   pull_request:
     branches:
       - main
+      - 'feature/**'
+      - 'fix/**'
+      - 'test/**'
   workflow_dispatch:
 
 permissions:
