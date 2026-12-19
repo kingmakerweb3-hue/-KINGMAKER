@@ -2,9 +2,9 @@ name: KINGMAKER browser quality checks
 
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'test/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'feature/**', 'fix/**', 'test/**']
   workflow_dispatch:
 
 permissions:
