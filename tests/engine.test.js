@@ -1251,7 +1251,7 @@ test("the normal world turn runs rival territorial expansion", () => {
   const state = Engine.createInitialState({ seed: 52010 });
   Engine.advanceTurn(state);
   assert.ok(state.world.territories.some(territory => territory.owner === "duneward" && territory.id !== "isle-duneward"));
-  assert.ok(state.events.some(event => event.text.includes("Duneward expanded into")));
+  assert.ok(state.events.some(event => event.text.includes(state.rivals.duneward.name + " expanded into")));
 });
 
 
@@ -1979,8 +1979,8 @@ test("territorial campaigns require a rival-owned target and preserve the target
   state.rivals.aurelia.relation = -20;
   state.resources.credits = 1000;
   state.resources.power = 1000;
-  assert.throws(() => Engine.declareConflict(state, "aurelia", neutral.id), /controlled by Aurelia/);
-  assert.throws(() => Engine.declareConflict(state, "aurelia", "missing-island"), /controlled by Aurelia/);
+  assert.throws(() => Engine.declareConflict(state, "aurelia", neutral.id), new RegExp("controlled by " + state.rivals.aurelia.name));
+  assert.throws(() => Engine.declareConflict(state, "aurelia", "missing-island"), new RegExp("controlled by " + state.rivals.aurelia.name));
   Engine.declareConflict(state, "aurelia", target.id);
   assert.equal(state.diplomacy.conflicts[0].targetTerritoryId, target.id);
   const restored = Engine.migrateSave(JSON.parse(Engine.exportSave(state)));
