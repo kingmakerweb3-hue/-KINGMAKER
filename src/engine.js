@@ -1151,7 +1151,9 @@
       state.technologies = Array.isArray(input.tech) ? input.tech.filter(id => TECHNOLOGIES[id]) : [];
       if (input.relations && typeof input.relations === "object") {
         for (const rival of Object.values(state.rivals)) {
-          const oldName = Object.keys(input.relations).find(name => name.toLowerCase() === rival.name.toLowerCase());
+          const template = RIVAL_TEMPLATES.find(item => item.id === rival.id);
+          const legacyNames = [rival.name, template?.name].filter(name => typeof name === "string");
+          const oldName = Object.keys(input.relations).find(name => legacyNames.some(candidate => name.toLowerCase() === candidate.toLowerCase()));
           if (oldName && Number.isFinite(input.relations[oldName])) rival.relation = clamp(Math.floor(input.relations[oldName]), -100, 100);
         }
       }
