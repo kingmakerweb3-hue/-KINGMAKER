@@ -136,12 +136,68 @@
     { id: "duneward", name: "Duneward", population: 98, traits: ["expansionist", "commerce"], personality: "Frontier Dominion", economicPriority: "extraction", politicalPriority: "opportunistic", militaryPriority: "expansion", riskTolerance: 0.8, longTermObjective: "Expand mineral output and influence", buildings: { mine: 3, farm: 1 }, resources: { ore: 150, materials: 90 } }
   ];
 
+  const NATION_NAME_ROOTS = ["Avar", "Bel", "Cyr", "Dara", "Elar", "Faron", "Galen", "Ily", "Kara", "Lumen", "Mira", "Noren", "Orin", "Pella", "Quorin", "Riven"];
+  const NATION_NAME_ENDINGS = ["a", "ara", "en", "eth", "ia", "ion", "is", "or", "os", "um", "une", "yr"];
+  const NATION_GOVERNMENTS = {
+    commerce: ["Merchant Council", "Free Port League", "Trade Republic"],
+    industry: ["Industrial Directorate", "Forge Assembly", "Guild Federation"],
+    research: ["Scholastic League", "Scientific Senate", "Academy Commonwealth"],
+    agriculture: ["Granary Federation", "Rural Assembly", "Harvest Republic"],
+    defense: ["Shield Compact", "Defense Council", "Frontier Guard"],
+    extraction: ["Frontier Dominion", "Resource Compact", "Prospector League"]
+  };
+  const NATION_OBJECTIVES = {
+    commerce: ["Become the region's leading trade power", "Secure prosperous and reliable markets", "Control the most valuable sea lanes"],
+    industry: ["Build a resilient industrial base", "Lead regional manufacturing", "Secure dependable materials and power"],
+    research: ["Become the region's leading research power", "Advance science through public institutions", "Build a knowledge-driven economy"],
+    agriculture: ["Guarantee abundant and secure food supplies", "Become the region's agricultural heartland", "Develop prosperous rural communities"],
+    defense: ["Maintain a credible defensive force", "Protect national sovereignty and borders", "Build the region's strongest fortifications"],
+    extraction: ["Secure strategic mineral reserves", "Lead regional resource production", "Expand influence through resource trade"]
+  };
+
+  function nationIdentityHash(seed, id, salt = 0) {
+    const value = String(seed >>> 0) + ":" + String(id) + ":" + String(salt);
+    let hash = 2166136261;
+    for (let index = 0; index < value.length; index++) {
+      hash ^= value.charCodeAt(index);
+      hash = Math.imul(hash, 16777619) >>> 0;
+    }
+    return hash >>> 0;
+  }
+
+  function generateNationProfiles(seed, templates = RIVAL_TEMPLATES) {
+    const normalizedSeed = Number.isInteger(seed) ? seed >>> 0 : 1;
+    const usedNames = new Set();
+    return templates.map((template, index) => {
+      const hash = nationIdentityHash(normalizedSeed, template.id, index);
+      let name = "";
+      for (let salt = 0; salt < NATION_NAME_ROOTS.length * NATION_NAME_ENDINGS.length; salt++) {
+        const candidateHash = nationIdentityHash(hash, template.id, salt);
+        const candidate = NATION_NAME_ROOTS[candidateHash % NATION_NAME_ROOTS.length] +
+          NATION_NAME_ENDINGS[Math.floor(candidateHash / NATION_NAME_ROOTS.length) % NATION_NAME_ENDINGS.length];
+        if (!usedNames.has(candidate)) { name = candidate; break; }
+      }
+      if (!name) name = String(template.name) + "-" + String(index + 1);
+      usedNames.add(name);
+      const priority = NATION_GOVERNMENTS[template.economicPriority] ? template.economicPriority : "commerce";
+      const governments = NATION_GOVERNMENTS[priority];
+      const objectives = NATION_OBJECTIVES[priority];
+      return {
+        id: template.id,
+        name,
+        government: governments[(hash >>> 8) % governments.length],
+        objective: objectives[(hash >>> 16) % objectives.length],
+        economicPriority: template.economicPriority
+      };
+    });
+  }
+
   function createRival(template, index = 0) {
     return {
       id: template.id, name: template.name, traits: template.traits.slice(), personality: template.personality,
       economicPriority: template.economicPriority, politicalPriority: template.politicalPriority,
       militaryPriority: template.militaryPriority, riskTolerance: template.riskTolerance,
-      longTermObjective: template.longTermObjective, plan: null, memory: [],
+      longTermObjective: identity?.objective || template.longTermObjective, plan: null, memory: [],
       population: template.population, stability: 70 + index * 3,
       resources: { food: 90 + index * 15, materials: 70 + index * 10, ore: 36 + index * 8, goods: 12, credits: 120, science: index * 6, power: 12, influence: 10, ...template.resources },
       buildings: { farm: 2, mine: 1, workshop: 1, factory: 0, transport: 0, market: 1, academy: 0, power: 0, housing: 0, ...template.buildings },
@@ -656,7 +712,9 @@
     const worldSize = options.worldSize === "expanded" ? "expanded" : "standard";
     const territories = createTerritories(seed, worldSize);
     const resourceNodes = createResourceDeposits(seed, territories);
-    const rivals = Object.fromEntries(RIVAL_TEMPLATES.map((r, i) => [r.id, createRival(r, i)]));
+    const nationProfiles = generateNationProfiles(seed, RIVAL_TEMPLATES);
+    const identityById = new Map(nationProfiles.map(profile => [profile.id, profile]));
+    const rivals = Object.fromEntries(RIVAL_TEMPLATES.map((r, i) => [r.id, createRival(r, i, identityById.get(r.id))]));
     const state = {
       schemaVersion: SAVE_VERSION, turn: 1, seed, citizens: createCitizens(100, seed),
       nation: { name: "New Horizon", government: "Republic", population: 100, stability: 80 },
@@ -3691,7 +3749,7 @@
   return {
     SAVE_VERSION, RESOURCE_LIMIT, RESOURCE_SITE_COST, RESOURCE_SITE_OUTPUT, RESOURCE_SITE_TYPES, SHIPPING_RESOURCES, INTERNATIONAL_TRADE_RESOURCES, INTERNATIONAL_TRADE_TARIFFS, STOCKPILE_LIMIT, PASSENGER_ROUTE_COST, PASSENGER_ROUTE_LIMIT, PASSENGER_ROUTE_UPKEEP, RENEWABLE_POWER_OUTPUT, GARRISON_RECRUIT_COST, MILITARY_UPKEEP_PER_UNIT, GARRISON_MANPOWER_PER_UNIT, MAX_FORTIFICATION_LEVEL, BUILDINGS, TECHNOLOGIES, CAMPAIGNS, RIVAL_FACILITY_TYPES, CREATOR_EFFECTS, CREATOR_COMMISSION_COST, MAX_COMMISSIONED_CREATIONS,
     MAX_CREATOR_PUBLICATIONS, MAX_CREATOR_ROYALTY_PER_USE,
-    createInitialState, validateSave, migrateSave, createCitizens, createRemoteCitizens, updateCitizens, updateRemoteCitizens, assignCitizenDestination, completeCitizenJourney, assignRemoteCitizenDestination, completeRemoteCitizenJourney, facilityIdForPlacement, employmentSnapshot, assignCitizenEmployment, unassignCitizenEmployment, createTerritories, createResourceDeposits, createRivalFacilities, processRivalFacilities, transferRivalFacilitiesToPlayer, resourceSiteEffects, developResourceSite, setResourceSiteOperational, territoryClaimCost, claimTerritory, territoryEffects, expandRivals, developRivalTerritories, settlementProfile, processRivalResourceSites, upgradeHarbor, garrisonCapacity, fortificationCost, territoryDefenseStrength, militaryEffects, recruitGarrison, buildFortification, developRivalMilitary, planRivalCounterattacks, COUNTERATTACK_WINDOW, COUNTERATTACK_COST, createShippingRoute, createInternationalTradeRoute, shippingRouteCapacity, shippingEffects, processShippingRoutes, passengerRouteCapacity, createPassengerRoute, passengerRouteEffects, processPassengerRoutes, productionFor, build, placeWorldBuilding, setFacilityOperational, setFacilityPriority, placeWorldDistrict, placeWorldRoad, trade,
+    createInitialState, generateNationProfiles, validateSave, migrateSave, createCitizens, createRemoteCitizens, updateCitizens, updateRemoteCitizens, assignCitizenDestination, completeCitizenJourney, assignRemoteCitizenDestination, completeRemoteCitizenJourney, facilityIdForPlacement, employmentSnapshot, assignCitizenEmployment, unassignCitizenEmployment, createTerritories, createResourceDeposits, createRivalFacilities, processRivalFacilities, transferRivalFacilitiesToPlayer, resourceSiteEffects, developResourceSite, setResourceSiteOperational, territoryClaimCost, claimTerritory, territoryEffects, expandRivals, developRivalTerritories, settlementProfile, processRivalResourceSites, upgradeHarbor, garrisonCapacity, fortificationCost, territoryDefenseStrength, militaryEffects, recruitGarrison, buildFortification, developRivalMilitary, planRivalCounterattacks, COUNTERATTACK_WINDOW, COUNTERATTACK_COST, createShippingRoute, createInternationalTradeRoute, shippingRouteCapacity, shippingEffects, processShippingRoutes, passengerRouteCapacity, createPassengerRoute, passengerRouteEffects, processPassengerRoutes, productionFor, build, placeWorldBuilding, setFacilityOperational, setFacilityPriority, placeWorldDistrict, placeWorldRoad, trade,
     research, sendGift, offerTreaty, declareConflict, makePeace, registerCreation, commissionCreation, withdrawCreation, creatorEffects, creatorEffectFor,
     creatorProgress, creatorProfiles, creatorDemand, districtEffects, roadEffects, nationalPopulationFor, syncNationalPopulation,
     deleteCreation, advanceTurn, resolveWorldEvent, worldEventInfo, campaignObjectiveValue,
