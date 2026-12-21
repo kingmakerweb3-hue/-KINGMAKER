@@ -192,9 +192,10 @@
     });
   }
 
-  function createRival(template, index = 0) {
+  function createRival(template, index = 0, generatedIdentity = null) {
+    const identity = generatedIdentity && generatedIdentity.id === template.id ? generatedIdentity : null;
     return {
-      id: template.id, name: template.name, traits: template.traits.slice(), personality: template.personality,
+      id: template.id, name: identity?.name || template.name, traits: template.traits.slice(), personality: identity?.government || template.personality,
       economicPriority: template.economicPriority, politicalPriority: template.politicalPriority,
       militaryPriority: template.militaryPriority, riskTolerance: template.riskTolerance,
       longTermObjective: identity?.objective || template.longTermObjective, plan: null, memory: [],
