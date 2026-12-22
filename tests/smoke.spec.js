@@ -408,7 +408,7 @@ test('home-island garrison recruitment and fortification persist in the military
 
 
 test('the island inspector warns of a rival counterattack and shows the retaken territory', async ({ page }) => {
-  const targetId = await page.evaluate(() => {
+  const setup = await page.evaluate(() => {
     const engine = window.KingmakerEngine;
     const state = engine.createInitialState({ seed: 76106 });
     const rival = state.rivals.aurelia;
@@ -445,20 +445,20 @@ test('the island inspector warns of a rival counterattack and shows the retaken 
       initiator: 'rival', assaultGarrison: 3
     });
     localStorage.setItem('kingmaker_save_v1', engine.exportSave(state));
-    return target.id;
+    return { targetId: target.id, rivalName: rival.name };
   });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('[data-tab="world3d"]').click();
-  await page.evaluate(id => window.dispatchEvent(new CustomEvent('kingmaker:inspect-territory', { detail: { id } })), targetId);
+  await page.evaluate(id => window.dispatchEvent(new CustomEvent('kingmaker:inspect-territory', { detail: { id } })), setup.targetId);
   const inspector = page.locator('#world3d-territory-inspector');
-  await expect(inspector).toContainText('Counterattack by Aurelia');
+  await expect(inspector).toContainText('Counterattack by ' + setup.rivalName);
   await expect(inspector).toContainText('Island defence');
 
   for (let turn = 0; turn < 3; turn++) {
     await page.getByRole('button', { name: /Advance World/ }).click();
   }
-  await expect(inspector).toContainText('Controlled by Aurelia');
+  await expect(inspector).toContainText('Controlled by ' + setup.rivalName);
   const saved = await page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('kingmaker_save_v1'));
     const territory = state.world.territories.find(item => item.id === 'isle-aurelia');
