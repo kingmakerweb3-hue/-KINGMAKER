@@ -36,3 +36,46 @@ test("procedural nation identities do not change stable nation IDs or economic a
     solenne: "agriculture", ironmarch: "defense", duneward: "extraction"
   });
 });
+
+
+test("nation profile generation scales to arbitrary template collections without ID or name collisions", () => {
+  const priorities = ["commerce", "industry", "research", "agriculture", "defense", "extraction"];
+  const templates = Array.from({ length: 18 }, (_, index) => ({
+    id: "generated-nation-" + String(index + 1).padStart(2, "0"),
+    name: "Legacy Nation " + (index + 1),
+    economicPriority: priorities[index % priorities.length]
+  }));
+
+  const first = Engine.generateNationProfiles(918273, templates);
+  const repeat = Engine.generateNationProfiles(918273, templates);
+  const alternate = Engine.generateNationProfiles(918274, templates);
+
+  assert.equal(first.length, templates.length);
+  assert.deepEqual(first, repeat);
+  assert.equal(new Set(first.map(profile => profile.id)).size, templates.length);
+  assert.equal(new Set(first.map(profile => profile.name)).size, templates.length);
+  assert.notDeepEqual(first.map(profile => profile.name), alternate.map(profile => profile.name));
+  assert.ok(first.every((profile, index) =>
+    profile.id === templates[index].id &&
+    profile.economicPriority === templates[index].economicPriority &&
+    profile.government &&
+    profile.objective
+  ));
+});
+
+
+test("nation profile names remain unique after the generated name pool is exhausted", () => {
+  const templates = Array.from({ length: 210 }, (_, index) => ({
+    id: "large-nation-" + index,
+    name: "Legacy Nation",
+    economicPriority: "commerce"
+  }));
+  const first = Engine.generateNationProfiles(424242, templates);
+  const repeat = Engine.generateNationProfiles(424242, templates);
+
+  assert.equal(first.length, 210);
+  assert.deepEqual(first, repeat);
+  assert.equal(new Set(first.map(profile => profile.id)).size, 210);
+  assert.equal(new Set(first.map(profile => profile.name)).size, 210);
+  assert.ok(first.every(profile => profile.name && profile.government && profile.objective));
+});

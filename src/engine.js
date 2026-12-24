@@ -177,7 +177,14 @@
           NATION_NAME_ENDINGS[Math.floor(candidateHash / NATION_NAME_ROOTS.length) % NATION_NAME_ENDINGS.length];
         if (!usedNames.has(candidate)) { name = candidate; break; }
       }
-      if (!name) name = String(template.name) + "-" + String(index + 1);
+      if (!name) {
+        const fallbackBase = String(template.name || "Nation");
+        name = fallbackBase + "-" + String(index + 1);
+        let suffix = 2;
+        while (usedNames.has(name)) {
+          name = fallbackBase + "-" + String(index + 1) + "-" + String(suffix++);
+        }
+      }
       usedNames.add(name);
       const priority = NATION_GOVERNMENTS[template.economicPriority] ? template.economicPriority : "commerce";
       const governments = NATION_GOVERNMENTS[priority];
