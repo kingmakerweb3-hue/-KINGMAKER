@@ -287,7 +287,7 @@
         biome: template.biome, harborLevel: 0, stockpile: createStockpile(),
         garrison: owner === "unclaimed" ? 0 : owner === "ironmarch" ? 3 : 1,
         fortificationLevel: owner === "ironmarch" ? 1 : 0,
-        phase: Number((random() * Math.PI * 2).toFixed(4)),
+        phase: Math.min(Number((random() * Math.PI * 2).toFixed(4)), Math.PI * 2),
         claimedTurn: owner === "unclaimed" ? null : 1
       };
     });
@@ -304,7 +304,7 @@
         biome: template.biome, harborLevel: 0, stockpile: createStockpile(),
         garrison: template.owner === "ironmarch" ? 1 : 0,
         fortificationLevel: template.owner === "ironmarch" ? 1 : 0,
-        phase: Number((random() * Math.PI * 2).toFixed(4)), claimedTurn: 1
+        phase: Math.min(Number((random() * Math.PI * 2).toFixed(4)), Math.PI * 2), claimedTurn: 1
       };
     }) : [];
     return [{
