@@ -792,7 +792,8 @@ test("v0.3 saves with negative relations migrate without losing the sign", () =>
 });
 
 test("version 1 saves migrate forward and preserve a safe campaign baseline", () => {
-  const old = Engine.createInitialState();
+  const old = Engine.createInitialState({ seed: 1812 });
+  assert.ok(old.world.territories.every(territory => territory.phase <= Math.PI * 2));
   delete old.resources.ore; delete old.resources.goods;
   delete old.buildings.mine; delete old.buildings.factory; delete old.buildings.transport;
   for (const rival of Object.values(old.rivals)) {
